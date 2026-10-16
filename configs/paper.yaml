@@ -1,0 +1,80 @@
+mode: PAPER                     # simulated only; never submits exchange orders
+initial_equity_usdt: 10000.0    # virtual balance, not an investment recommendation
+state_dir: state
+poll_interval_seconds: 60
+dashboard_port: 8765            # local page (127.0.0.1); Railway uses $PORT
+stale_after_bars: 1.5
+# Pinned to the start chosen at the first real cycle, so the virtual account can be rebuilt
+# exactly from candles even if state/paper.sqlite is lost (e.g. a fresh container).
+paper_start_utc: "2026-10-15T16:00:00Z"
+# Frozen candidates that passed validation + the single final holdout (PROGRESS P8.11).
+strategies:
+  - strategy_path: configs/strategies/trend_breakout_4h.yaml
+    symbols: ["BTC/USDT", "ETH/USDT"]   # one shared virtual account, shared risk budget
+    label: "Ứng viên: BTC+ETH"
+    evidence_note: >-
+      Holdout duy nhất (2024-12-14 → 2026-10-15): +3,75%, drawdown −9%, 80 lệnh, PF 1,15,
+      chỉ ~29% số lệnh thắng; bỏ lệnh thắng lớn nhất thì thành lỗ. Bootstrap: ~36% khả năng
+      expectancy thực ≤ 0. Bằng chứng yếu, chưa chứng minh có lãi; lãi chủ yếu từ ETH.
+# OBSERVATION ONLY (PROGRESS P12.8, Q-08): more simulated trades to watch; never evidence.
+# Each is a separate 10,000 USDT virtual account with exactly the same rules.
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["SOL/USDT"]
+    role: observation
+    label: "Quan sát: SOL"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 46 lệnh, +10,7%, lệnh thắng lớn nhất chiếm 65% lợi nhuận. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["AVAX/USDT"]
+    role: observation
+    label: "Quan sát: AVAX"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 35 lệnh, +14,7%, lệnh thắng lớn nhất chiếm 50,35% lợi nhuận. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["DOGE/USDT"]
+    role: observation
+    label: "Quan sát: DOGE"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 37 lệnh, +14,5%, lệnh thắng lớn nhất chiếm 54% lợi nhuận. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["XRP/USDT"]
+    role: observation
+    label: "Quan sát: XRP"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 31 lệnh, +18,2%, lệnh thắng lớn nhất chiếm 91% lợi nhuận. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["ADA/USDT"]
+    role: observation
+    label: "Quan sát: ADA"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 41 lệnh, +8,7%, lệnh thắng lớn nhất chiếm 81% lợi nhuận. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["NEAR/USDT"]
+    role: observation
+    label: "Quan sát: NEAR"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 39 lệnh, +4,7%, lệnh thắng lớn nhất chiếm 95% lợi nhuận. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["BNB/USDT"]
+    role: observation
+    label: "Quan sát: BNB"
+    evidence_note: "CHỈ QUAN SÁT. Coin này đã bị loại (REJECTED) ở validation 2023-02 → 2024-12: 52 lệnh, −4,7%, trung bình mỗi lệnh lỗ. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo; không dùng làm bằng chứng."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["ETC/USDT"]
+    role: observation
+    label: "Quan sát: ETC"
+    evidence_note: "CHỈ QUAN SÁT. Coin này CHƯA TỪNG được kiểm định với chiến lược này, nên không có bằng chứng nào. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["TRX/USDT"]
+    role: observation
+    label: "Quan sát: TRX"
+    evidence_note: "CHỈ QUAN SÁT. Coin này CHƯA TỪNG được kiểm định với chiến lược này, nên không có bằng chứng nào. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["DOT/USDT"]
+    role: observation
+    label: "Quan sát: DOT"
+    evidence_note: "CHỈ QUAN SÁT. Coin này CHƯA TỪNG được kiểm định với chiến lược này, nên không có bằng chứng nào. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["ATOM/USDT"]
+    role: observation
+    label: "Quan sát: ATOM"
+    evidence_note: "CHỈ QUAN SÁT. Coin này CHƯA TỪNG được kiểm định với chiến lược này, nên không có bằng chứng nào. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo."
+  - strategy_path: configs/strategies/trend_breakout_4h_observe.yaml
+    symbols: ["LINK/USDT"]
+    role: observation
+    label: "Quan sát: LINK"
+    evidence_note: "CHỈ QUAN SÁT. Coin này CHƯA TỪNG được kiểm định với chiến lược này, nên không có bằng chứng nào. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo."

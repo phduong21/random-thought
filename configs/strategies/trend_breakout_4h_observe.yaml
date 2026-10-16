@@ -1,0 +1,19 @@
+# IDENTICAL rules and parameters to trend_breakout_4h.yaml; only the eligible symbols differ
+# (tests/unit/test_strategy_expansion.py). Used only by observation paper accounts, never as
+# evidence: a separate file so the evaluated configs and their hashes stay untouched.
+# Strategy A baseline, 4h (STRATEGY_SPEC 4.2). Periods are bar counts: 20 bars = 80 hours.
+name: trend_breakout
+version: 0.1.0
+timeframe: 4h
+# OBSERVATION ONLY (PROGRESS P12.8): coins that were REJECTED at validation or never evaluated.
+symbols: ["SOL/USDT", "AVAX/USDT", "DOGE/USDT", "XRP/USDT", "ADA/USDT", "NEAR/USDT",
+          "BNB/USDT", "ETC/USDT", "TRX/USDT", "DOT/USDT", "ATOM/USDT", "LINK/USDT"]
+parameters:
+  ema_fast_period: 20            # 80h
+  ema_slow_period: 100           # 400h (~16.7 days)
+  breakout_lookback: 20          # 80h
+  exit_channel_lookback: 10      # 40h
+  atr_period: 14                 # 56h
+  initial_stop_atr_multiple: 2.0
+  max_entry_gap_atr: 0.5
+  cooldown_after_stop_bars: 3    # 12h

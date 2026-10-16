@@ -1,0 +1,8 @@
+# FROZEN chronological split boundaries (UTC, bar close times; periods are (start, end]).
+# Equal to the boundaries used by every run recorded in the ledger up to 2026-10-15
+# (60/20/20 of the common data range at that time). Fixed so the splits never drift as new
+# data arrives. Data after `end` is a fresh, untouched future period (requirements 8.1).
+start: "2017-08-17T00:00:00Z"
+development_end: "2023-02-14T00:00:00Z"
+validation_end: "2024-12-14T00:00:00Z"
+end: "2026-10-15T00:00:00Z"

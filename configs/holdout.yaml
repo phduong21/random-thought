@@ -1,0 +1,8 @@
+# Final-holdout rules (PROVISIONAL). Frozen together with the candidate list in the experiment
+# ledger BEFORE the holdout is opened. The holdout is evaluated once per frozen candidate.
+min_holdout_closed_trades: 10        # fewer -> INSUFFICIENT_EVIDENCE for the holdout alone
+require_positive_base_cost_expectancy: true
+require_positive_stress_cost_expectancy: true   # at gates.stress_slippage_rate_for_gate
+max_drawdown_pct: 0.15
+# applied to validation + holdout trades combined (the full out-of-sample sample)
+max_largest_winner_profit_share: 0.5

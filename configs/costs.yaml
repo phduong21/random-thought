@@ -1,0 +1,5 @@
+# Placeholder research assumptions (STRATEGY_SPEC 6.3) -- NOT the user's actual fee schedule.
+fee_rate_per_side: 0.001          # 10 bps per side
+fee_assumption: "placeholder conservative taker rate; not a verified account fee"
+slippage_rate_per_side: 0.0005    # 5 bps per side, base scenario
+stress_slippage_rates: [0.001, 0.002]  # 10 and 20 bps per side sensitivity cases

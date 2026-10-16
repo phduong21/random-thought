@@ -1,0 +1,21 @@
+# Chronological splits use common UTC boundaries for every symbol/timeframe.
+splits:
+  development: 0.6
+  validation: 0.2
+  holdout: 0.2
+walk_forward:
+  window: rolling
+  train_months: 24
+  test_months: 3
+  step_months: 3
+  include_holdout: false
+# PROVISIONAL screening gates (STRATEGY_SPEC 10.7). Passing = continue paper testing, nothing more.
+gates:
+  provisional: true
+  min_oos_closed_trades: 30
+  require_positive_base_cost_expectancy: true
+  min_positive_walk_forward_fraction: 0.5   # strictly more than this share must be positive
+  min_usable_walk_forward_windows: 4        # usable = test window with >= 1 closed trade
+  max_drawdown_pct: 0.15
+  max_largest_winner_profit_share: 0.5
+  stress_slippage_rate_for_gate: 0.001

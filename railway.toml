@@ -1,0 +1,9 @@
+# Railway: build the Dockerfile, run one replica with a volume mounted for data/ and state/.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/healthz"
+healthcheckTimeout = 60
+restartPolicyType = "ALWAYS"

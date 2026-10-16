@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper trading</title>
+<style>
+:root {
+  --bg: #f7f6f2; --card: #ffffff; --soft: #efede6; --text: #1f1e1b; --muted: #6b6a64;
+  --line: rgba(0,0,0,.10); --accent: #185fa5; --accent-bg: #e6f1fb;
+  --good: #3b6d11; --good-bg: #eaf3de; --bad: #a32d2d; --bad-bg: #fcebeb;
+  --warn: #854f0b; --warn-bg: #faeeda; --neutral-bg: #f1efe8; --bench: #888780;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1a18; --card: #232320; --soft: #2c2c29; --text: #ecebe6; --muted: #a3a29b;
+    --line: rgba(255,255,255,.12); --accent: #85b7eb; --accent-bg: #0c447c;
+    --good: #c0dd97; --good-bg: #27500a; --bad: #f7c1c1; --bad-bg: #791f1f;
+    --warn: #fac775; --warn-bg: #633806; --neutral-bg: #444441; --bench: #b4b2a9;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; }
+h2 { font-size: 16px; font-weight: 600; margin: 28px 0 10px; }
+.banner { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 14px;
+  font-size: 14px; margin: 12px 0; }
+.status { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
+  vertical-align: 1px; background: var(--muted); }
+.dot.ok { background: #639922; } .dot.bad { background: #e24b4a; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.metrics { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.metric { background: var(--soft); border-radius: 8px; padding: 10px 12px; }
+.metric .k { font-size: 12px; color: var(--muted); } .metric .v { font-size: 20px; font-weight: 600; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sym { font-weight: 600; font-size: 16px; }
+.badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.k-BUY { background: var(--accent-bg); color: var(--accent); }
+.k-SELL, .k-STOPPED { background: var(--bad-bg); color: var(--bad); }
+.k-HOLD { background: var(--good-bg); color: var(--good); }
+.k-WAIT, .k-NO_DATA { background: var(--neutral-bg); color: var(--muted); }
+.k-BLOCKED { background: var(--warn-bg); color: var(--warn); }
+.card.BUY { border: 2px solid var(--accent); } .card.SELL { border: 2px solid var(--bad); }
+.headline { font-size: 18px; font-weight: 600; margin: 10px 0 4px; }
+ul { margin: 6px 0; padding-left: 20px; } li { margin: 2px 0; }
+.small { font-size: 13px; color: var(--muted); }
+.cond { font-size: 13px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.cond span { display: block; } .yes { color: var(--good); } .no { color: var(--muted); }
+.pos { background: var(--soft); border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
+.up { color: var(--good); } .down { color: var(--bad); }
+.outdated { color: var(--warn); font-size: 13px; margin-top: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+.scroll { overflow-x: auto; }
+.legend { font-size: 12px; color: var(--muted); display: flex; gap: 16px; margin-bottom: 4px; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: 3px; margin-right: 6px; }
+svg text { fill: var(--muted); font-size: 11px; }
+label.toggle { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 10px; }
+.err { background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 14px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 0; }
+.tabs button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.tabs button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--soft); }
+tr.pick.on td:first-child { font-weight: 600; color: var(--accent); }
+.badges .badge { margin-right: 4px; }
+.role { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-left: 6px;
+  background: var(--warn-bg); color: var(--warn); white-space: nowrap; }
+.role.candidate { background: var(--good-bg); color: var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1>Paper trading</h1><span class="small" id="updated"></span></div>
+  <div class="banner">Tiền ảo, mô phỏng. Hệ thống không bao giờ đặt lệnh thật lên sàn.
+    Các gợi ý dưới đây chỉ là những gì thuật toán đã quyết định, không phải lời khuyên đầu tư.</div>
+  <div class="status" id="status"></div>
+  <div id="app"></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dt = (s) => s ? new Date(s).toLocaleString("vi-VN", {hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit"}) : "n/a";
+const money = (x) => x == null ? "n/a" : x.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const price = (x) => x == null ? "n/a" : x.toLocaleString("en-US", {minimumFractionDigits: Math.abs(x) >= 10 ? 2 : Math.abs(x) >= 1 ? 4 : 6, maximumFractionDigits: Math.abs(x) >= 10 ? 2 : Math.abs(x) >= 1 ? 4 : 6});
+const pct = (x) => x == null ? "n/a" : (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(2) + "%";
+const cls = (x) => x == null ? "" : x >= 0 ? "up" : "down";
+const ACTION_VI = {BUY: "MUA", EXIT: "BÁN", HOLD: "GIỮ", NO_TRADE: "Đứng ngoài"};
+const ROLE_VI = {candidate: "ứng viên", observation: "chỉ quan sát"};
+const roleTag = (a) => `<span class="role ${esc(a.role)}">${ROLE_VI[a.role] || esc(a.role)}</span>`;
+const KIND_VI = {BUY: "Mua", SELL: "Bán", HOLD: "Giữ", WAIT: "Đứng ngoài", BLOCKED: "Bị chặn", STOPPED: "Dính stop", NO_DATA: "Chưa có dữ liệu"};
+let state = null, showRoutine = false, current = null;
+try { current = localStorage.getItem("account"); } catch (e) { /* storage unavailable */ }
+function pick(id) {
+  current = id;
+  try { localStorage.setItem("account", id); } catch (e) { /* storage unavailable */ }
+  render();
+}
+
+function countdown(iso) {
+  if (!iso) return "n/a";
+  let s = Math.max(0, Math.round((new Date(iso) - Date.now()) / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  s = s % 60;
+  return (h ? h + "h " : "") + m + "m " + String(s).padStart(2, "0") + "s";
+}
+
+function renderStatus() {
+  if (!state) return;
+  const hb = state.loop_heartbeat_utc ? (Date.now() - new Date(state.loop_heartbeat_utc)) / 1000 : null;
+  const alive = hb != null && hb < 300;
+  const c = state.last_cycle;
+  const next = state.accounts[0]?.next_close_utc;
+  $("#status").innerHTML =
+    `<span><i class="dot ${alive ? "ok" : "bad"}"></i>Vòng tự chạy: ${alive ? "đang chạy" : "không chạy (chỉ xem)"}</span>` +
+    `<span><i class="dot ${c?.status === "OK" ? "ok" : "bad"}"></i>Lần cập nhật dữ liệu gần nhất: ${c ? dt(c.finished_at_utc || c.started_at_utc) + " · " + esc(c.status) : "chưa có"}</span>` +
+    `<span>Nến 4h tiếp theo đóng sau <b id="cd">${countdown(next)}</b></span>`;
+  $("#updated").textContent = "Cập nhật trang lúc " + new Date().toLocaleTimeString("vi-VN");
+}
+
+function chart(curve) {
+  if (curve.length < 2) return `<div class="small">Biểu đồ sẽ xuất hiện khi có thêm nến đã đóng.</div>`;
+  const W = 900, H = 200, P = {l: 56, r: 10, t: 10, b: 22};
+  const ys = curve.flatMap((p) => [p.equity, p.benchmark]).filter((v) => v != null);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi - lo < 1) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const t0 = new Date(curve[0].t), t1 = new Date(curve[curve.length - 1].t);
+  const x = (t) => P.l + (W - P.l - P.r) * ((new Date(t) - t0) / Math.max(1, t1 - t0));
+  const y = (v) => P.t + (H - P.t - P.b) * (1 - (v - lo) / (hi - lo));
+  const line = (key) => curve.filter((p) => p[key] != null).map((p) => `${x(p.t).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
+  const ticks = [lo + pad, (lo + hi) / 2, hi - pad].map((v) =>
+    `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v).toLocaleString("en-US")}</text>`).join("");
+  return `<div class="legend"><span><i style="background:var(--accent)"></i>Tài khoản ảo (theo thuật toán)</span><span><i style="background:var(--bench)"></i>Nếu chỉ mua và giữ coin</span></div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Đường vốn ảo so với mua và giữ">${ticks}
+    <polyline fill="none" stroke="var(--bench)" stroke-width="1.5" stroke-dasharray="4 3" points="${line("benchmark")}"/>
+    <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${line("equity")}"/>
+    <text x="${P.l}" y="${H - 4}">${dt(curve[0].t)}</text><text x="${W - P.r}" y="${H - 4}" text-anchor="end">${dt(curve[curve.length - 1].t)}</text></svg>`;
+}
+
+function symbolCard(s) {
+  const a = s.advice;
+  const pos = s.position ? `<div class="pos">Đang giữ ${s.position.quantity.toFixed(5)} ${esc(s.symbol.split("/")[0])}
+      · mua ${price(s.position.entry_price)} lúc ${dt(s.position.entry_time_utc)}<br>
+      Giá hiện tại ${price(s.position.mark_price)} · lãi/lỗ chưa chốt
+      <b class="${cls(s.position.unrealized_usdt)}">${money(s.position.unrealized_usdt)} USDT (${pct(s.position.unrealized_pct)})</b></div>` : "";
+  const conds = a.conditions.length ? `<div class="cond">${a.conditions.map((c) =>
+      `<span class="${c.ok ? "yes" : "no"}">${c.ok ? "✓" : "✗"} ${esc(c.label)}</span>`).join("")}</div>` : "";
+  return `<div class="card ${a.kind}">
+    <div class="row"><span class="sym">${esc(s.symbol)}</span><span class="badge k-${a.kind}">${KIND_VI[a.kind] || a.kind}</span></div>
+    <div class="small">Giá đóng nến gần nhất ${price(s.last_close)} · lúc ${dt(s.last_close_time_utc)}</div>
+    <div class="headline">${esc(a.headline)}</div>
+    <ul>${a.steps.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+    ${a.why ? `<div class="small">Căn cứ: ${esc(a.why)}</div>` : ""}
+    ${pos}${conds}
+    ${s.decision_close_utc ? `<div class="small" style="margin-top:8px">Quyết định ở nến đóng lúc ${dt(s.decision_close_utc)} · áp dụng đến ${dt(s.valid_until_utc)}</div>` : ""}
+    ${s.outdated ? `<div class="outdated">Gợi ý này đã cũ: chưa xử lý được nến mới. Đừng làm theo cho đến khi trang cập nhật.</div>` : ""}
+  </div>`;
+}
+
+function account(a) {
+  const trades = a.trades.length ? `<div class="scroll"><table><tr><th>Thời gian</th><th>Coin</th><th>Lệnh</th><th>Trạng thái</th><th>Giá</th><th>Khối lượng</th><th>Phí</th><th>Lãi/lỗ chốt</th><th>Lý do</th></tr>
+      ${a.trades.map((t) => `<tr><td>${dt(t.t)}</td><td>${esc(t.symbol)}</td><td>${t.side === "BUY" ? "Mua" : "Bán"}</td><td>${t.status === "FILLED" ? "Đã khớp (ảo)" : "Hủy"}</td>
+      <td>${price(t.price)}</td><td>${t.quantity == null ? "" : t.quantity.toFixed(5)}</td><td>${money(t.fee)}</td><td class="${cls(t.pnl)}">${t.pnl == null ? "" : money(t.pnl)}</td><td>${esc(t.text)}</td></tr>`).join("")}</table></div>`
+    : `<div class="small">Chưa có lệnh ảo nào. Chiến lược 4h này thường chỉ có vài lệnh mỗi tháng.</div>`;
+  const journal = a.journal.filter((j) => showRoutine || !j.routine);
+  return `<h2>Gợi ý hiện tại · ${esc(a.label)}${roleTag(a)}</h2>
+    ${a.evidence_note ? `<div class="banner" style="margin-top:0"><b>Mức độ tin cậy:</b> ${esc(a.evidence_note)}</div>` : ""}
+    <div class="grid">${a.symbols_state.map(symbolCard).join("")}</div>
+    <h2>Tài khoản ảo</h2>
+    <div class="metrics">
+      <div class="metric"><div class="k">Vốn ảo</div><div class="v">${money(a.equity)}</div></div>
+      <div class="metric"><div class="k">Lãi/lỗ từ đầu</div><div class="v ${cls(a.return_pct)}">${pct(a.return_pct)}</div></div>
+      <div class="metric"><div class="k">Sụt giảm từ đỉnh</div><div class="v">${pct(a.drawdown_pct)}</div></div>
+      <div class="metric"><div class="k">Nếu chỉ mua và giữ</div><div class="v ${cls(a.benchmark_return_pct)}">${pct(a.benchmark_return_pct)}</div></div>
+      <div class="metric"><div class="k">Tiền mặt</div><div class="v">${money(a.cash)}</div></div>
+      <div class="metric"><div class="k">Đang đầu tư</div><div class="v">${money(a.gross_exposure)}</div></div>
+    </div>
+    ${a.entries_paused ? `<div class="err" style="margin-top:10px">Bộ ngắt sụt giảm vốn đang bật: thuật toán tạm ngừng mua cho đến khi bạn xem xét và reset thủ công.</div>` : ""}
+    <div class="small" style="margin:8px 0">Bắt đầu paper lúc ${dt(a.paper_start_utc)} · ${a.closed_bars} nến đã chạy · vốn ban đầu ${money(a.initial_equity)} USDT · ${esc(a.strategy)} ${esc(a.timeframe)}</div>
+    <div class="card">${chart(a.curve)}</div>
+    <h2>Lệnh ảo đã thực hiện</h2>${trades}
+    <h2>Nhật ký quyết định <label class="toggle"><input type="checkbox" id="routine" ${showRoutine ? "checked" : ""}> hiện cả các nến không có gì mới</label></h2>
+    ${journal.length ? `<div class="scroll"><table><tr><th>Nến đóng</th><th>Coin</th><th>Quyết định</th><th>Giá đóng</th><th>Lý do</th></tr>
+      ${journal.map((j) => `<tr><td>${dt(j.t)}</td><td>${esc(j.symbol)}</td><td>${ACTION_VI[j.action] || esc(j.action)}</td><td>${price(j.close)}</td><td>${esc(j.text)}</td></tr>`).join("")}</table></div>`
+      : `<div class="small">Chưa có quyết định đáng chú ý. Bật ô trên để xem từng nến.</div>`}`;
+}
+
+function render() {
+  if (!state) return;
+  renderStatus();
+  const alerts = state.alerts.length ? `<div class="scroll"><table><tr><th>Lúc</th><th>Mức</th><th>Mã</th><th>Nội dung</th></tr>
+      ${state.alerts.map((x) => `<tr><td>${dt(x.time_utc)}</td><td>${esc(x.severity)}</td><td>${esc(x.code)}</td><td>${esc(x.message)}</td></tr>`).join("")}</table></div>`
+    : `<div class="small">Không có cảnh báo.</div>`;
+  const accts = state.accounts;
+  const sel = accts.find((a) => a.account === current) || accts[0];
+  let top = "";
+  if (accts.length > 1) {
+    top = `<h2>Tổng quan các tài khoản ảo</h2>
+      <div class="small" style="margin-bottom:6px">Mỗi dòng là một tài khoản ảo riêng, ${money(accts[0].initial_equity)} USDT mỗi tài khoản. Bấm vào một dòng để xem chi tiết.
+        Chỉ tài khoản <b>ứng viên</b> đã qua quy trình kiểm định; các tài khoản <b>quan sát</b> dùng cùng luật trên coin đã bị loại hoặc chưa kiểm định, chỉ để có thêm lệnh ảo mà xem, không phải bằng chứng.</div>
+      <div class="scroll"><table><tr><th>Tài khoản</th><th>Gợi ý hiện tại</th><th>Vốn ảo</th><th>Lãi/lỗ</th><th>Mua và giữ</th><th>Lệnh đã đóng</th></tr>
+      ${accts.map((a) => `<tr class="pick ${a === sel ? "on" : ""}" data-acct="${esc(a.account)}"><td>${esc(a.label)}${a.role === "observation" ? "" : roleTag(a)}</td>
+        <td class="badges">${a.symbols_state.map((x) => `<span class="badge k-${x.advice.kind}">${esc(x.symbol.split("/")[0])}: ${KIND_VI[x.advice.kind] || x.advice.kind}</span>`).join("")}</td>
+        <td>${money(a.equity)}</td><td class="${cls(a.return_pct)}">${pct(a.return_pct)}</td>
+        <td class="${cls(a.benchmark_return_pct)}">${pct(a.benchmark_return_pct)}</td><td>${a.closed_trades}</td></tr>`).join("")}</table></div>
+      <div class="tabs" role="group" aria-label="Chọn tài khoản">${accts.map((a) =>
+        `<button data-acct="${esc(a.account)}" aria-pressed="${a === sel}">${esc(a.label)}</button>`).join("")}</div>`;
+  }
+  $("#app").innerHTML = top + (sel ? account(sel) : "") + `<h2>Cảnh báo hệ thống</h2>${alerts}`;
+  document.querySelectorAll("[data-acct]").forEach((el) => el.addEventListener("click", () => pick(el.dataset.acct)));
+  const box = $("#routine");
+  if (box) box.addEventListener("change", (e) => { showRoutine = e.target.checked; render(); });
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/state", {cache: "no-store"});
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || r.status);
+    state = body;
+    render();
+  } catch (e) {
+    $("#app").innerHTML = `<div class="err">Không đọc được trạng thái: ${esc(e.message)}. Kiểm tra lệnh dashboard còn chạy không.</div>`;
+  }
+}
+
+load();
+setInterval(load, 30000);
+setInterval(() => { const el = $("#cd"); if (el && state) el.textContent = countdown(state.accounts[0]?.next_close_utc); }, 1000);
+</script>
+</body>
+</html>

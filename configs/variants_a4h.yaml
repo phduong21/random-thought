@@ -1,0 +1,21 @@
+# PREDECLARED Strategy A 4h variants (PROGRESS D-10, priority 2). Frozen in the ledger with
+# `quant-trading variants freeze` BEFORE any run; `variants run` refuses a changed plan.
+# Primary test = the final holdout of these 7 coins, which no strategy has used before.
+name: a4h-variants-v1
+symbols: ["BNB/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT", "AVAX/USDT", "ADA/USDT", "NEAR/USDT"]
+# one shared basket account; every other limit stays as in risk.yaml
+risk_overrides:
+  max_open_positions: 4
+  max_portfolio_open_risk_pct: 0.02
+variants:
+  V1_basket: configs/strategies/trend_breakout_4h_alts.yaml          # Strategy A rules as-is
+  V2_btc_filter: configs/strategies/trend_breakout_4h_btcfilter.yaml # + BTC 4h regime filter
+  V3_chandelier: configs/strategies/trend_breakout_4h_chandelier.yaml # A2 -> chandelier exit
+holdout_gate:
+  min_closed_trades: 30
+  stress_slippage_rate: 0.001
+  max_drawdown_pct: 0.15
+  max_largest_winner_profit_share: 0.5
+  max_block_bootstrap_prob_le_zero: 0.0333   # 0.10 / 3 variants (Bonferroni)
+  block_bootstrap_samples: 5000
+  block_bootstrap_seed: 12345

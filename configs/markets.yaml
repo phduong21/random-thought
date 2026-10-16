@@ -1,0 +1,98 @@
+# Public Binance spot exchange filters, snapshot taken via ccxt load_markets (no API key).
+# Limitation: these CURRENT filters are applied to the whole history; past filters differed
+# (e.g. min notional was 10 USDT for years). Recorded in PROGRESS.md notes.
+source: "binance public exchangeInfo via ccxt 4.5.88 load_markets"
+fetched_at_utc: "2026-10-15T00:00:00Z"
+markets:
+  BTC/USDT:
+    tick_size: "0.01"
+    qty_step: "0.00001"
+    min_qty: "0.00001"
+    max_qty: "9000"
+    min_notional: "5"
+  ETH/USDT:
+    tick_size: "0.01"
+    qty_step: "0.0001"
+    min_qty: "0.0001"
+    max_qty: "9000"
+    min_notional: "5"
+  # Symbol expansion (PROGRESS D-08 / P12.3): same source, snapshot taken 2026-10-16.
+  BNB/USDT:
+    tick_size: "0.01"
+    qty_step: "0.001"
+    min_qty: "0.001"
+    max_qty: "900000"
+    min_notional: "5"
+  SOL/USDT:
+    tick_size: "0.01"
+    qty_step: "0.001"
+    min_qty: "0.001"
+    max_qty: "90000"
+    min_notional: "5"
+  XRP/USDT:
+    tick_size: "0.0001"
+    qty_step: "0.1"
+    min_qty: "0.1"
+    max_qty: "9222449"
+    min_notional: "5"
+  LUNA/USDT:
+    tick_size: "0.0001"
+    qty_step: "0.01"
+    min_qty: "0.01"
+    max_qty: "92141578"
+    min_notional: "5"
+  DOGE/USDT:
+    tick_size: "0.00001"
+    qty_step: "1"
+    min_qty: "1"
+    max_qty: "9000000"
+    min_notional: "1"
+  AVAX/USDT:
+    tick_size: "0.001"
+    qty_step: "0.01"
+    min_qty: "0.01"
+    max_qty: "90000"
+    min_notional: "5"
+  ADA/USDT:
+    tick_size: "0.0001"
+    qty_step: "0.1"
+    min_qty: "0.1"
+    max_qty: "900000"
+    min_notional: "5"
+  NEAR/USDT:
+    tick_size: "0.001"
+    qty_step: "0.1"
+    min_qty: "0.1"
+    max_qty: "900000"
+    min_notional: "5"
+  # Observation-only paper accounts (PROGRESS P12.8): next eligible coins of the frozen ranking.
+  ETC/USDT:
+    tick_size: "0.01"
+    qty_step: "0.01"
+    min_qty: "0.01"
+    max_qty: "90000"
+    min_notional: "5"
+  TRX/USDT:
+    tick_size: "0.0001"
+    qty_step: "0.1"
+    min_qty: "0.1"
+    max_qty: "9000000"
+    min_notional: "5"
+  DOT/USDT:
+    tick_size: "0.001"
+    qty_step: "0.01"
+    min_qty: "0.01"
+    max_qty: "90000"
+    min_notional: "5"
+  ATOM/USDT:
+    tick_size: "0.001"
+    qty_step: "0.01"
+    min_qty: "0.01"
+    max_qty: "90000"
+    min_notional: "5"
+  LINK/USDT:
+    tick_size: "0.001"
+    qty_step: "0.01"
+    min_qty: "0.01"
+    max_qty: "90000"
+    min_notional: "5"

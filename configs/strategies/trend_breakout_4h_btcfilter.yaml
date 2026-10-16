@@ -1,0 +1,18 @@
+# Variant V2 (PROGRESS D-10): Strategy A 4h rules + BTC 4h regime filter. Frozen before any run.
+# Same A parameters as trend_breakout_4h.yaml; tests/unit/test_variants.py enforces this.
+name: trend_breakout_mkt
+version: 0.1.0
+timeframe: 4h
+symbols: ["BNB/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT", "AVAX/USDT", "ADA/USDT", "NEAR/USDT"]
+parameters:
+  ema_fast_period: 20
+  ema_slow_period: 100
+  breakout_lookback: 20
+  exit_channel_lookback: 10
+  atr_period: 14
+  initial_stop_atr_multiple: 2.0
+  max_entry_gap_atr: 0.5
+  cooldown_after_stop_bars: 3
+  market_symbol: BTC/USDT       # entries only while BTC 4h close > EMA100 and EMA20 > EMA100
+  market_ema_fast_period: 20
+  market_ema_slow_period: 100

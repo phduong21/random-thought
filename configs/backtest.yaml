@@ -1,0 +1,9 @@
+initial_equity_usdt: 10000.0   # simulator input only, not an investment recommendation
+reports_dir: reports
+execution:
+  entry_fill: next_valid_bar_open
+  close_signal_exit_fill: next_valid_bar_open
+  stop_gap_policy: fill_at_open_when_open_beyond_stop
+  ambiguous_intrabar_policy: stop_first
+  pending_exit_data_gap: invalidate_segment
+  mark_to_market: bar_close

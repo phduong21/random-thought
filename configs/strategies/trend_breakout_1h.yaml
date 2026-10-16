@@ -1,0 +1,14 @@
+# Strategy A baseline, 1h (STRATEGY_SPEC 4.2). Periods are bar counts: 24 bars = 24 hours.
+name: trend_breakout
+version: 0.1.0
+timeframe: 1h
+symbols: ["BTC/USDT", "ETH/USDT"]
+parameters:
+  ema_fast_period: 50            # 50h
+  ema_slow_period: 200           # 200h (~8.3 days)
+  breakout_lookback: 24          # 24h
+  exit_channel_lookback: 12      # 12h
+  atr_period: 14                 # 14h
+  initial_stop_atr_multiple: 2.0
+  max_entry_gap_atr: 0.5
+  cooldown_after_stop_bars: 3    # 3h

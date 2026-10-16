@@ -1,0 +1,17 @@
+# PREDECLARED coin-selection rule for the symbol expansion (PROGRESS D-08, P12.1).
+# Written before any strategy result on these coins was seen. Ranking uses only information
+# that existed at the start of the validation period (2023-02-14).
+quote: USDT
+rank_window_start_utc: "2022-02-14T00:00:00Z"
+rank_window_end_utc: "2023-02-14T00:00:00Z"     # = frozen development_end (splits.yaml)
+listed_on_or_before_utc: "2021-02-14T00:00:00Z"  # >= 2 years of development data
+top_n: 8
+already_traded: ["BTC", "ETH"]
+# Stablecoins, fiat, pegged (gold) and wrapped tokens; plus a data rule below.
+excluded_bases: [USDC, BUSD, TUSD, USDP, PAX, FDUSD, DAI, UST, USTC, USDS, USDSB, SUSD, XUSD,
+                 USD1, BFUSD, RLUSD, AEUR, EURI, EUR, GBP, AUD, TRY, BRL, RUB, UAH, NGN, BIDR,
+                 IDRT, BVND, ZAR, PLN, RON, ARS, JPY, MXN, COP, CZK, PAXG, XAUT, WBTC, WBETH,
+                 BETH, BNSOL]
+# A base whose median daily close in the ranking window lies in this band is treated as a
+# stablecoin even if it is not listed above.
+stable_price_band: [0.95, 1.05]

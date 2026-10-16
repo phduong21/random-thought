@@ -1,0 +1,59 @@
+# PREDECLARED robustness / sensitivity matrix (STRATEGY_SPEC 10.6, PROGRESS P8.1).
+# Frozen in the experiment ledger BEFORE any validation or holdout run. Do not edit after
+# validation results have been seen; a change is a new experiment and must be recorded as such.
+#
+# Variants are one-at-a-time deviations from the baseline config (not a grid search).
+# Walk-forward parameter selection (D-05) may choose only among {baseline} + these variants,
+# scored on the training window only.
+
+cost_scenarios:
+  # slippage per side; fee stays at costs.yaml fee_rate_per_side (10 bps)
+  base: 0.0005
+  stress: [0.001, 0.002]
+
+walk_forward_selection_score: net_pnl  # total net PnL on the training window (after costs)
+
+variants:
+  trend_breakout:
+    "1h":
+      - {breakout_lookback: 18}
+      - {breakout_lookback: 30}
+      - {exit_channel_lookback: 9}
+      - {exit_channel_lookback: 15}
+      - {initial_stop_atr_multiple: 1.5}
+      - {initial_stop_atr_multiple: 2.5}
+    "4h":
+      - {breakout_lookback: 15}
+      - {breakout_lookback: 25}
+      - {exit_channel_lookback: 8}
+      - {exit_channel_lookback: 12}
+      - {initial_stop_atr_multiple: 1.5}
+      - {initial_stop_atr_multiple: 2.5}
+  mean_reversion:
+    "1h":
+      - {rsi_oversold: 25}
+      - {rsi_oversold: 35, rsi_recovery: 35}
+      - {rsi_recovery: 35}
+      - {initial_stop_atr_multiple: 1.25}
+      - {initial_stop_atr_multiple: 2.0}
+      - {max_holding_bars: 12}
+      - {max_holding_bars: 30}
+    "4h":
+      - {rsi_oversold: 25}
+      - {rsi_oversold: 35, rsi_recovery: 35}
+      - {rsi_recovery: 35}
+      - {initial_stop_atr_multiple: 1.25}
+      - {initial_stop_atr_multiple: 2.0}
+      - {max_holding_bars: 8}
+      - {max_holding_bars: 18}
+
+# Time-horizon-normalized sensitivity (requirements 6.4.4). Same elapsed-time horizons as the
+# other timeframe's baseline. Reported as a sensitivity experiment, never as a baseline.
+horizon_normalized:
+  trend_breakout:
+    # 4h bars with the 1h baseline's horizons: 50h/200h EMAs, 24h breakout, 12h exit channel
+    "4h_like_1h": {timeframe: "4h", parameters: {ema_fast_period: 13, ema_slow_period: 50,
+                   breakout_lookback: 6, exit_channel_lookback: 3}}
+    # 1h bars with the 4h baseline's horizons: 80h/400h EMAs, 80h breakout, 40h exit channel
+    "1h_like_4h": {timeframe: "1h", parameters: {ema_fast_period: 80, ema_slow_period: 400,
+                   breakout_lookback: 80, exit_channel_lookback: 40}}

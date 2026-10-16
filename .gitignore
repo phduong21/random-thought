@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Generated / local artefacts (never commit)
+/data/
+/reports/
+/state/
+/logs/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store

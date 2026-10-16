@@ -1,0 +1,391 @@
+"""Command-line entry point: ``quant-trading <command>``.
+
+Commands that change data or state report what they changed. PAPER mode never places orders.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+from collections.abc import Sequence
+from pathlib import Path
+
+from quant_trading import __version__
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+
+
+def _data_sync(args: argparse.Namespace) -> int:
+    from quant_trading.data.commands import run_sync
+
+    return run_sync(args.config, args.symbols, args.timeframes)
+
+
+def _data_validate(args: argparse.Namespace) -> int:
+    from quant_trading.data.commands import run_validate
+
+    return run_validate(args.config)
+
+
+def _rank_universe(args: argparse.Namespace) -> int:
+    from quant_trading.data.commands import run_rank_universe
+
+    return run_rank_universe(args.config, args.configs, freeze=args.freeze)
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.commands import run_backtest
+
+    return run_backtest(
+        args.strategy,
+        args.symbols,
+        args.period,
+        configs=args.configs,
+        slippage=args.slippage,
+        allow_holdout=args.allow_holdout,
+        notes=args.notes,
+    )
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.runner import Research
+    from quant_trading.evaluation.evaluate import evaluate_validation
+
+    research = Research(args.configs)
+    if args.stage == "holdout":
+        from quant_trading.evaluation.evaluate import evaluate_holdout
+
+        res = evaluate_holdout(research, args.strategy, tuple(args.symbols))
+    else:
+        res = evaluate_validation(research, args.strategy, tuple(args.symbols))
+    g = res["gate"]
+    print(f"experiment_id={res['experiment_id']} stage={args.stage.upper()} label={res['label']}")
+    print("passed: " + ("; ".join(g.passed) or "none"))
+    print("failed: " + ("; ".join(g.failed) or "none"))
+    print("insufficient: " + ("; ".join(g.insufficient) or "none"))
+    print(f"report={res['report_dir'] / 'summary.md'}")
+    return 0
+
+
+def _benchmark_tests(args: argparse.Namespace) -> int:
+    import json
+
+    from quant_trading.backtest.runner import Research
+    from quant_trading.evaluation.benchmark_tests import (
+        candidate_block_bootstraps,
+        run_benchmark_tests,
+    )
+
+    research = Research(args.configs)
+    res = run_benchmark_tests(
+        research, args.strategy, tuple(args.symbols), n=args.n, workers=args.workers
+    )
+    for period in ("development", "validation", "holdout"):
+        if period not in res:
+            continue
+        r = res[period]
+        print(
+            f"{period}: strategy net={r['strategy']['net_pnl']:.0f}"
+            f" trades={r['strategy']['trades']}"
+            f" | random p50={r['random']['net_pnl_p5_p50_p95'][1]:.0f}"
+            f" mean_trades={r['random']['mean_trades']:.1f}"
+            f" | percentile net={r['percentile_net_pnl']:.1f}"
+            f" expectancy={r['percentile_expectancy']:.1f} -> {r['verdict']}"
+            f" | block bootstrap P(<=0)={r['block_bootstrap']['prob_mean_le_zero']}"
+        )
+    bb = candidate_block_bootstraps(research)
+    out = Path(res["report_dir"]) / "candidate_block_bootstrap.json"
+    out.write_text(json.dumps(bb, indent=2))
+    for row in bb:
+        print(
+            f"block bootstrap {row['config']} [{row['sample']}]: months={row['months']} "
+            f"trades={row['trades']} P(mean<=0)={row['prob_mean_le_zero']}"
+        )
+    print(f"report={res['report_dir']}")
+    return 0
+
+
+def _variants(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.runner import Research
+    from quant_trading.config import VariantPlanConfig, load_config
+    from quant_trading.evaluation.variants import freeze_variants, run_variant
+
+    research = Research(args.configs)
+    if args.variants_command == "freeze":
+        print(f"frozen VARIANT_PLAN {freeze_variants(research, args.plan)}")
+        return 0
+    plan = load_config(args.plan, VariantPlanConfig)
+    names = args.variant or list(plan.variants)
+    for name in names:
+        for stage in args.stage:
+            res = run_variant(research, args.plan, name, stage)
+            s = res["summary"]
+            exp = s["expectancy_net_usdt"]
+            print(
+                f"{name} {stage}: trades={s['closed_trades']} net={s['net_pnl']:.0f} "
+                f"return={s['net_return']:.2%} maxDD={s['max_drawdown']:.2%} "
+                f"expectancy={'n/a' if exp is None else f'{exp:.2f}'} report={res['report']}"
+            )
+            if "gate" in res:
+                g = res["gate"]
+                print(f"  label={g['label']}")
+                for k in ("passed", "failed", "insufficient"):
+                    print(f"  {k}: " + ("; ".join(g[k]) or "none"))
+    return 0
+
+
+def _freeze(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.runner import Research
+    from quant_trading.evaluation.protocol import freeze_protocol
+
+    research = Research(args.configs)
+    print(f"frozen EVALUATION_PROTOCOL {freeze_protocol(args.configs, research.ledger)}")
+    return 0
+
+
+def _freeze_candidates(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.runner import Research
+    from quant_trading.evaluation.evaluate import freeze_candidates
+
+    out = freeze_candidates(Research(args.configs), args.name)
+    print(f"frozen CANDIDATE_CONFIG {out['hash']}")
+    for c in out["candidates"]:
+        print(
+            f"  {c['strategy']} {c['timeframe']} {','.join(c['symbols'])} {c['config_hash'][:12]}"
+        )
+    return 0
+
+
+def _research_summary(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from quant_trading.config import BacktestConfig, load_config
+    from quant_trading.evaluation.ledger import Ledger
+    from quant_trading.reporting.research_summary import write_research_summary
+
+    bt = load_config(Path(args.configs) / "backtest.yaml", BacktestConfig)
+    reports = Path(bt.reports_dir)
+    path = write_research_summary(
+        Ledger(reports / "ledger.sqlite"), reports / "research_summary.md"
+    )
+    print(path.read_text())
+    return 0
+
+
+def _paper(args: argparse.Namespace) -> int:
+    from quant_trading.paper.reconciliation import reconcile_account
+    from quant_trading.paper.report import operations_report
+    from quant_trading.paper.simulator import PaperTrader
+
+    trader = PaperTrader(args.configs, args.config)
+    print("PAPER / SIMULATED mode: no exchange orders are ever submitted.")
+    if args.reset_breaker:
+        trader.db.add_manual_reset(
+            args.reset_breaker, trader.clock().isoformat(), args.note or "manual reset after review"
+        )
+        print(f"recorded manual circuit-breaker reset for {args.reset_breaker}")
+        return 0
+    if args.report:
+        rec = {
+            a["account"]: reconcile_account(trader, a["account"])
+            for a in trader.db.query("SELECT account FROM accounts")
+        }
+        print(operations_report(trader, rec))
+        return 0
+    if args.loop:
+        trader.run_forever()
+        return 0
+    res = trader.cycle()
+    for a in res.accounts:
+        print(f"{a.account}: {a.status} new={a.new_records} {a.error or ''}")
+    print(f"cycle status={res.status} stale={res.stale} rejected={res.data_rejected}")
+    return 0 if res.status == "OK" else 1
+
+
+def _dashboard(args: argparse.Namespace) -> int:
+    from quant_trading.paper.dashboard import serve
+    from quant_trading.paper.simulator import PaperTrader
+
+    trader = PaperTrader(args.configs, args.config)
+    print("PAPER / SIMULATED mode: no exchange orders are ever submitted.")
+    port = args.port or int(os.environ.get("PORT") or trader.cfg.dashboard_port)
+    serve(trader, port, host=args.host, loop=not args.no_loop)
+    return 0
+
+
+def _signals(args: argparse.Namespace) -> int:
+    from quant_trading.config import PaperConfig, load_config
+    from quant_trading.paper.report import format_signals, latest_signals
+    from quant_trading.paper.store import PaperStore
+
+    cfg = load_config(args.config, PaperConfig)
+    db = PaperStore(Path(cfg.state_dir) / "paper.sqlite")
+    print(format_signals(latest_signals(db)), end="")
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.commands import show_report
+
+    return show_report(args.run_id, configs=args.configs)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="quant-trading",
+        description="Research / backtest / PAPER trading engine. Never places real orders.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--log-level", default="INFO", help="logging level (default INFO)")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    data = sub.add_parser("data", help="fetch and validate market data")
+    data_sub = data.add_subparsers(dest="data_command", required=True, metavar="ACTION")
+    sync = data_sub.add_parser("sync", help="fetch/extend historical candles (incremental)")
+    sync.add_argument("--config", default="configs/data.yaml")
+    sync.add_argument("--symbols", nargs="+")
+    sync.add_argument("--timeframes", nargs="+")
+    sync.set_defaults(handler=_data_sync)
+    validate = data_sub.add_parser("validate", help="validate stored candles and write a report")
+    validate.add_argument("--config", default="configs/data.yaml")
+    validate.set_defaults(handler=_data_validate)
+    rank = data_sub.add_parser(
+        "rank-universe", help="rank coins by the predeclared selection rule (PROGRESS D-08)"
+    )
+    rank.add_argument("--config", default="configs/universe.yaml")
+    rank.add_argument("--configs", default="configs")
+    rank.add_argument("--freeze", action="store_true", help="record the selection (single-use)")
+    rank.set_defaults(handler=_rank_universe)
+
+    bt = sub.add_parser("backtest", help="run a reproducible strategy backtest")
+    bt.add_argument("--strategy", required=True, help="strategy config file")
+    bt.add_argument(
+        "--symbols",
+        nargs="+",
+        default=["BTC/USDT"],
+        help="one symbol = isolated account; several = one shared account",
+    )
+    bt.add_argument(
+        "--period",
+        default="development",
+        choices=["development", "validation", "development+validation", "holdout"],
+    )
+    bt.add_argument("--configs", default="configs", help="configuration directory")
+    bt.add_argument("--slippage", type=float, help="override slippage rate per side")
+    bt.add_argument(
+        "--allow-holdout",
+        action="store_true",
+        help="required for the single frozen final-holdout evaluation",
+    )
+    bt.add_argument("--notes")
+    bt.set_defaults(handler=_backtest)
+
+    ev = sub.add_parser(
+        "evaluate",
+        help="validation-period evaluation: costs, robustness, walk-forward, provisional gates",
+    )
+    ev.add_argument("--strategy", required=True, help="baseline strategy config file")
+    ev.add_argument("--symbols", nargs="+", default=["BTC/USDT"])
+    ev.add_argument("--configs", default="configs")
+    ev.add_argument(
+        "--stage",
+        choices=["validation", "holdout"],
+        default="validation",
+        help="holdout = the single final evaluation of a frozen candidate",
+    )
+    ev.set_defaults(handler=_evaluate)
+
+    bm = sub.add_parser(
+        "benchmark-tests",
+        help="random-entry benchmark, cash with yield, monthly block bootstrap (measurement only)",
+    )
+    bm.add_argument("--strategy", default="configs/strategies/trend_breakout_4h.yaml")
+    bm.add_argument("--symbols", nargs="+", default=["BTC/USDT", "ETH/USDT"])
+    bm.add_argument("--n", type=int, default=1000, help="random simulations per period")
+    bm.add_argument("--workers", type=int, help="parallel processes (default: CPUs - 1)")
+    bm.add_argument("--configs", default="configs")
+    bm.set_defaults(handler=_benchmark_tests)
+
+    var = sub.add_parser("variants", help="predeclared strategy variants (single holdout each)")
+    var_sub = var.add_subparsers(dest="variants_command", required=True, metavar="ACTION")
+    vf = var_sub.add_parser("freeze", help="record the variant plan in the ledger (once)")
+    vr = var_sub.add_parser("run", help="run variants; holdout is single-use per variant")
+    for v in (vf, vr):
+        v.add_argument("--plan", default="configs/variants_a4h.yaml")
+        v.add_argument("--configs", default="configs")
+        v.set_defaults(handler=_variants)
+    vr.add_argument("--variant", nargs="+", help="default: every variant in the plan")
+    vr.add_argument(
+        "--stage",
+        nargs="+",
+        default=["development", "validation"],
+        choices=["development", "validation", "holdout"],
+    )
+
+    fr = sub.add_parser(
+        "freeze-protocol", help="record the robustness/evaluation protocol before validation"
+    )
+    fr.add_argument("--configs", default="configs")
+    fr.set_defaults(handler=_freeze)
+
+    fc = sub.add_parser(
+        "freeze-candidates", help="freeze validation PAPER_CANDIDATEs + holdout rules"
+    )
+    fc.add_argument("--configs", default="configs")
+    fc.add_argument("--name", default="validation-v1", help="label of this freeze in the ledger")
+    fc.set_defaults(handler=_freeze_candidates)
+
+    rs = sub.add_parser("research-summary", help="overview of all evaluated configurations")
+    rs.add_argument("--configs", default="configs")
+    rs.set_defaults(handler=_research_summary)
+
+    paper = sub.add_parser("paper", help="PAPER mode (simulated fills only): one cycle by default")
+    paper.add_argument("--config", default="configs/paper.yaml")
+    paper.add_argument("--configs", default="configs")
+    paper.add_argument("--loop", action="store_true", help="run cycles forever")
+    paper.add_argument("--report", action="store_true", help="print the operations report")
+    paper.add_argument(
+        "--reset-breaker", metavar="ACCOUNT", help="record a reviewed manual circuit-breaker reset"
+    )
+    paper.add_argument("--note")
+    paper.set_defaults(handler=_paper)
+
+    dash = sub.add_parser(
+        "dashboard", help="local read-only paper dashboard (127.0.0.1) + the paper loop"
+    )
+    dash.add_argument("--config", default="configs/paper.yaml")
+    dash.add_argument("--configs", default="configs")
+    dash.add_argument("--port", type=int, help="override $PORT and dashboard_port from paper.yaml")
+    dash.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="bind address; 0.0.0.0 only inside a container behind a proxy (e.g. Railway)",
+    )
+    dash.add_argument("--no-loop", action="store_true", help="only serve the page")
+    dash.set_defaults(handler=_dashboard)
+
+    sig = sub.add_parser("signals", help="print persisted paper decisions")
+    sig.add_argument("--latest", action="store_true", default=True)
+    sig.add_argument("--config", default="configs/paper.yaml")
+    sig.set_defaults(handler=_signals)
+
+    rep = sub.add_parser("report", help="print a stored run report")
+    rep.add_argument("--run-id", required=True)
+    rep.add_argument("--format", choices=["md"], default="md")
+    rep.add_argument("--configs", default="configs")
+    rep.set_defaults(handler=_report)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    from quant_trading.logging_utils import configure_logging
+
+    args = build_parser().parse_args(argv)
+    configure_logging(args.log_level)
+    return int(args.handler(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

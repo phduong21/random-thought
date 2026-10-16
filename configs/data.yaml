@@ -1,0 +1,23 @@
+# Market data. Public endpoints only; no API key.
+exchange: binance
+symbols: ["BTC/USDT", "ETH/USDT",
+          # symbol expansion, frozen selection SYMBOL_UNIVERSE d648750115ea (PROGRESS D-08)
+          "BNB/USDT", "SOL/USDT", "XRP/USDT", "LUNA/USDT", "DOGE/USDT", "AVAX/USDT",
+          "ADA/USDT", "NEAR/USDT",
+          # observation-only paper accounts: next eligible coins of the same ranking (P12.8)
+          "ETC/USDT", "TRX/USDT", "DOT/USDT", "ATOM/USDT", "LINK/USDT"]
+timeframes: ["1h", "4h", "1d"]   # 1d = higher-timeframe context only (never a decision timeframe)
+# Binance BTC/USDT and ETH/USDT spot history begins mid-August 2017.
+history_start_utc: "2017-08-01T00:00:00Z"
+data_dir: data
+fetch:
+  page_limit: 1000
+  max_retries: 5
+  backoff_base_seconds: 1.0
+  backoff_max_seconds: 30.0
+  request_timeout_ms: 30000
+quality:
+  max_missing_bar_fraction: 0.005   # >0.5% missing bars -> dataset rejected
+  segment_split_gap_hours: 24       # longer outages split the series; each segment re-warms indicators
+  suspicious_range_fraction: 0.25   # (high-low)/low above this is flagged (warning)
+  allow_repair: false               # never interpolate tradable OHLCV

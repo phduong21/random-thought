@@ -1,0 +1,14 @@
+# Cautious simulation defaults to evaluate (STRATEGY_SPEC 7.1). Not assurances of safety.
+risk_per_trade_pct: 0.005           # 0.5% of current equity
+max_portfolio_open_risk_pct: 0.010  # 1.0% across all open positions
+max_position_notional_pct: 0.50     # 50% of current equity per position
+max_gross_exposure_pct: 0.90        # 90% of equity across spot positions
+max_drawdown_pct: 0.15              # pause new entries at 15% peak-to-trough drawdown
+max_open_positions: 2               # portfolio-wide; at most one per symbol
+cooldown_after_stop_bars: 3
+max_daily_loss_pct: null
+max_weekly_loss_pct: null
+drawdown_high_water_mark: daily_close_utc
+allow_leverage: false
+allow_short: false
+allow_pyramiding: false
