@@ -335,8 +335,18 @@ class PaperStrategy(_Model):
     role: Literal["candidate", "observation"] = "candidate"
     # Short name of this virtual account on the dashboard (defaults to its symbols).
     label: str | None = None
+    # This account's own simulation start (UTC). Set it to the time the account is added, so a
+    # new account never replays candles that closed before it existed. Null = the global
+    # ``paper_start_utc`` (kept for the accounts created before this option existed).
+    paper_start_utc: datetime | None = None
     # Shown on the dashboard next to every suggestion: what the evidence for this candidate is.
     evidence_note: str | None = None
+
+
+def _require_utc(v: datetime | None) -> datetime | None:
+    if v is not None and (v.tzinfo is None or v.utcoffset().total_seconds() != 0):
+        raise ValueError("paper_start_utc must be an explicit UTC timestamp (suffix Z)")
+    return v
 
 
 class PaperConfig(_Model):
@@ -352,6 +362,17 @@ class PaperConfig(_Model):
     paper_start_utc: datetime | None = None
     # Frozen candidates only (Phase 8). Each runs in its own isolated virtual account.
     strategies: list[PaperStrategy] = Field(default_factory=list)
+
+    @field_validator("paper_start_utc")
+    @classmethod
+    def _start_utc(cls, v: datetime | None) -> datetime | None:
+        return _require_utc(v)
+
+    @model_validator(mode="after")
+    def _account_starts_utc(self) -> PaperConfig:
+        for ps in self.strategies:
+            _require_utc(ps.paper_start_utc)
+        return self
 
 
 # --------------------------------------------------------------------------------------

@@ -360,3 +360,44 @@ def test_paper_config_errors_are_caught_at_startup(tmp_path):
         (cfg / "paper.yaml").write_text(yaml.safe_dump({**paper, "strategies": strategies}))
         with pytest.raises(ConfigError, match=msg):
             trader(cfg, clock, ad)
+
+
+def test_account_with_its_own_start_never_replays_earlier_candles(tmp_path):
+    cfg, clock, ad = setup(tmp_path)
+    paper = yaml.safe_load((cfg / "paper.yaml").read_text())
+    own_start = PAPER_START + timedelta(hours=48)
+    paper["strategies"].append(
+        {
+            **paper["strategies"][0],
+            "symbols": ["ETH/USDT"],
+            "paper_start_utc": own_start.isoformat(),
+        }
+    )
+    (cfg / "paper.yaml").write_text(yaml.safe_dump(paper))
+    t = trader(cfg, clock, ad)
+    t.cycle()
+    accts = {r["account"]: r for r in t.db.query("SELECT * FROM accounts")}
+    eth = next(a for a in accts if a.split(":")[4] == "ETH")
+    main = next(a for a in accts if a.split(":")[4] == "BTC+ETH")
+    assert pd.Timestamp(accts[eth]["paper_start_utc"]) == pd.Timestamp(own_start)
+    assert pd.Timestamp(accts[main]["paper_start_utc"]) == pd.Timestamp(PAPER_START)
+    first = t.db.query("SELECT MIN(close_time_utc) t FROM equity WHERE account=?", (eth,))[0]["t"]
+    assert pd.Timestamp(first) > pd.Timestamp(own_start)
+    # moving an existing account's start is refused instead of silently diverging
+    paper["strategies"][1]["paper_start_utc"] = (own_start + timedelta(hours=4)).isoformat()
+    (cfg / "paper.yaml").write_text(yaml.safe_dump(paper))
+    res = trader(cfg, clock, ad).cycle()
+    moved = next(a for a in res.accounts if a.account == eth)
+    assert moved.status == "FAILED" and "paper start changed" in moved.error
+    assert any(a["code"] == "PAPER_START_CHANGED" for a in t.db.alerts())
+
+
+def test_paper_start_must_be_utc(tmp_path):
+    from quant_trading.config import ConfigError
+
+    cfg, clock, ad = setup(tmp_path)
+    paper = yaml.safe_load((cfg / "paper.yaml").read_text())
+    paper["strategies"][0]["paper_start_utc"] = "2026-10-15T16:00:00+07:00"
+    (cfg / "paper.yaml").write_text(yaml.safe_dump(paper))
+    with pytest.raises(ConfigError, match="UTC"):
+        trader(cfg, clock, ad)

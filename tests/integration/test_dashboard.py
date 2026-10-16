@@ -179,3 +179,78 @@ def test_extra_accounts_are_isolated_and_listed(tmp_path):
     assert extra["closed_trades"] == sum(
         1 for o in sells if o["side"] == "SELL" and o["status"] == "FILLED"
     )
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_loop_monitor_health_states():
+    from quant_trading.paper.dashboard import LoopMonitor
+
+    clock = FakeClock()
+    m = LoopMonitor(stale_after=100, startup_grace=50, clock=clock)
+    assert m.health()[0]  # no loop thread: page only
+    alive = threading.Event()
+    m.thread = threading.Thread(target=alive.wait, daemon=True)
+    m.thread.start()
+    assert m.health() == (True, "starting")
+    clock.t += 60  # no tick within the startup grace
+    assert not m.health()[0]
+    m.beat()
+    assert m.health() == (True, "ok")
+    clock.t += 101  # loop stuck
+    ok, reason = m.health()
+    assert not ok and "last ticked" in reason
+    m.beat()
+    alive.set()
+    m.thread.join(1)
+    ok, reason = m.health()
+    assert not ok and reason == "paper loop thread stopped"
+
+
+def test_healthz_reports_a_dead_loop_and_watchdog_exits(tmp_path):
+    from quant_trading.paper.dashboard import LoopMonitor, watchdog
+
+    cfg, clock, ad = setup(tmp_path)
+    t = trader(cfg, clock, ad)
+    m = LoopMonitor()
+    m.thread = threading.Thread(target=lambda: None)
+    m.thread.start()
+    m.thread.join()  # the loop thread has died
+    server = ThreadingHTTPServer((HOST, 0), make_handler(t, monitor=m))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as e503:
+            urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/healthz")
+        assert e503.value.code == 503
+    finally:
+        server.shutdown()
+        server.server_close()
+    exits = []
+    watchdog(m, threading.Event(), interval=0.01, exit_process=exits.append, trader=t)
+    assert exits == [1]
+    assert any(a["code"] == "LOOP_UNHEALTHY" for a in t.db.alerts())
+
+
+def test_run_loop_beats_the_monitor(tmp_path):
+    from quant_trading.paper.dashboard import LoopMonitor, run_loop
+
+    cfg, clock, ad = setup(tmp_path)
+    t = trader(cfg, clock, ad)
+    m = LoopMonitor()
+    stop = threading.Event()
+    w = threading.Thread(target=run_loop, args=(t, stop, m), daemon=True)
+    m.thread = w
+    w.start()
+    for _ in range(200):
+        if m.last_beat is not None:
+            break
+        threading.Event().wait(0.05)
+    stop.set()
+    w.join(5)
+    assert m.last_beat is not None

@@ -15,7 +15,7 @@
 - **Mở rộng coin (GĐ 12, 2026-10-16):** thử đúng luật A 4h trên 7 coin chọn theo luật khai báo trước. **Cả 7 đều `REJECTED` ở validation**, nên không coin nào được thêm vào paper (xem C).
 - **Kết quả nghiên cứu hiện tại** (`uv run quant-trading research-summary`): chỉ còn **1/19 cấu hình** đạt `PAPER_CANDIDATE` là Strategy A 4h, danh mục chung BTC+ETH, và **bằng chứng rất yếu**: bootstrap trên holdout cho P(expectancy ≤ 0) = 36%. Không có chiến lược nào được chứng minh là có lợi nhuận.
 - **Đang bị chặn:** không có. P9.9 chỉ cần thời gian quan sát. Railway project `random-thought-paper`, service `paper`, volume `paper-volume` gắn tại `/data`. Cập nhật code bằng `railway up --service paper` trong thư mục repo; dữ liệu trên volume được giữ nguyên.
-- **Cập nhật lần cuối:** 2026-10-16
+- **Cập nhật lần cuối:** 2026-10-16 (bước 0 trước GĐ 14)
 
 ### Quy tắc đánh dấu
 - `[ ]` là chưa xong, kể cả đang làm dở, đang lỗi hoặc chưa test được (có thể kèm ghi chú ngắn). `[x]` là đã xong **và đã xác minh** theo tiêu chí `→` của task.
@@ -259,6 +259,18 @@ Mục tiêu: biết điểm vào lệnh của A có giá trị thật không (ư
   - có cảnh báo khi dữ liệu stale hoặc fetch lỗi; nến sau gap bị chặn entry (`DATA_GAP`);
   - phát hiện DIVERGENCE và lỗi kế toán (alert CRITICAL); reset breaker thủ công được áp dụng đúng khi replay.
 - **Paper thật (một cycle thử):** sync Binance OK, dữ liệu không stale, đã tạo account `PAPER:trend_breakout:0.1.0:4h:BTC+ETH:945247253b10`. Paper bắt đầu sau nến đóng lúc 2026-10-15 16:00 UTC; chưa có decision nào vì chưa có nến mới đóng.
+- **2026-10-16 (bước 0 trước GĐ 14, sửa vận hành theo review):**
+  - **Git:** commit baseline đầu tiên `7a5f380` (146 file; `data/`, `reports/`, `state/` không commit). Tên tác giả `phduong21` chỉ đặt trong cấu hình git của repo này. Các thay đổi của bước 0 **chưa commit**.
+  - **Watchdog và `/healthz` thật:**
+    - Railway chỉ gọi healthcheck lúc deploy, không theo dõi liên tục (đã đối chiếu tài liệu của Railway).
+    - Vì vậy tiến trình tự thoát khi luồng của vòng tự chạy chết, hoặc khi quá 45 phút không có tick nào (riêng lúc khởi động được chờ 20 phút). Railway sẽ khởi động lại theo `restartPolicy: ALWAYS`; replay idempotent nên không mất gì.
+    - `/healthz` trả 503 kèm lý do khi vòng tự chạy không khỏe. Khi thoát, hệ thống ghi alert `LOOP_UNHEALTHY`.
+  - **Mốc bắt đầu riêng cho từng tài khoản** (`paper_start_utc` trong `paper.yaml`):
+    - Tài khoản mới sẽ không replay những nến đóng trước khi nó được thêm.
+    - Đổi mốc của một tài khoản đã có dữ liệu thì tài khoản đó bị chặn (`FAILED` kèm alert `PAPER_START_CHANGED`), thay vì lệch âm thầm.
+    - 13 tài khoản hiện có vẫn dùng mốc chung 2026-10-15 16:00 UTC (N-36).
+  - `uv run pytest`: **384 passed**; `ruff` sạch. Chạy thử dashboard cục bộ: `/healthz` trả 200 cả lúc khởi động lẫn sau tick đầu; 13 tài khoản OK, không có alert.
+  - Đã gửi deploy lên Railway (`13d2cc04`). Theo yêu cầu của bạn, **chưa kiểm tra trạng thái live sau deploy này**.
 - **2026-10-16 (GĐ 13: đo lại A 4h và biến thể; thiết kế khai báo trước ở D-10):**
   - `uv run pytest`: **379 passed**; `ruff` sạch. Chạy lại backtest BTC 4h development: các file kết quả giống hệt từng byte sau mọi thay đổi code.
   - **Benchmark vào lệnh ngẫu nhiên** (BTC+ETH 4h; mỗi giai đoạn 1.000 lần, chạy xong trong khoảng 10 phút). File: `reports/benchmarks/trend_breakout-4h-BTC+ETH-20261016T164906/`.
@@ -549,4 +561,5 @@ Mục tiêu: biết điểm vào lệnh của A có giá trị thật không (ư
   - Holdout của 7 coin BNB, SOL, XRP, DOGE, AVAX, ADA, NEAR **đã được dùng** cho `trend_breakout`, `trend_breakout_mkt` và `trend_breakout_chandelier`, mỗi cái đúng một lần.
   - Coin chưa có kết quả holdout nào của bất kỳ chiến lược nào: ETC, TRX, DOT, ATOM, LINK.
   - Benchmark ngẫu nhiên và các biến thể đều là phép đo, không đổi luật của A hay tài khoản paper đang chạy.
+- **N-36:** 12 tài khoản quan sát được thêm ngày 2026-10-16 nhưng vẫn dùng mốc chung 2026-10-15 16:00 UTC, nên có khoảng 1 ngày replay trước lúc chúng được thêm. Không đổi mốc của chúng, vì đổi thì sẽ bị chặn (`PAPER_START_CHANGED`). Từ nay mọi tài khoản mới phải đặt `paper_start_utc` riêng.
 - **N-17:** Quy ước timestamp: `close_time_utc = open_time_utc + timeframe` (biên mở). Close time của Binance (open + tf − 1 ms) không được dùng.

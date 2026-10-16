@@ -225,7 +225,11 @@ class PaperTrader:
                 self.db.alert("ERROR", "DATA_NOT_READY", f"fetch failed {symbol} {tf}: {exc}")
         return failures
 
-    def _paper_start(self, account: str, frames: dict[str, pd.DataFrame]) -> pd.Timestamp:
+    def _paper_start(
+        self, account: str, frames: dict[str, pd.DataFrame], ps: PaperStrategy | None = None
+    ) -> pd.Timestamp:
+        if ps is not None and ps.paper_start_utc is not None:
+            return pd.Timestamp(ps.paper_start_utc)
         if self.cfg.paper_start_utc is not None:
             return pd.Timestamp(self.cfg.paper_start_utc)
         stored = self.db.get_meta(f"paper_start:{account}")
@@ -314,8 +318,8 @@ class PaperTrader:
             s: compute_features(candles[(s, sc.timeframe)], sc, segments[(s, sc.timeframe)])
             for s in ps.symbols
         }
-        start = self._paper_start(account, frames)
-        self.db.ensure_account(
+        start = self._paper_start(account, frames, ps)
+        meta = self.db.ensure_account(
             account,
             ps.strategy_path,
             list(ps.symbols),
@@ -323,6 +327,20 @@ class PaperTrader:
             start.isoformat(),
             self.cfg.initial_equity_usdt,
         )
+        if pd.Timestamp(meta["paper_start_utc"]) != start:
+            # replaying from another start would silently disagree with the stored records
+            msg = (
+                f"{account} paper start changed from {meta['paper_start_utc']} to "
+                f"{start.isoformat()}; use a new account instead of moving an existing one"
+            )
+            self._alert_once(
+                f"start:{account}:{start.isoformat()}",
+                "CRITICAL",
+                "PAPER_START_CHANGED",
+                msg,
+                account,
+            )
+            return AccountResult(account, "FAILED", error=msg)
         for s in ps.symbols:
             f = frames[s]
             self.db.record_bars_received(

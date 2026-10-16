@@ -10,8 +10,10 @@ virtual account follows the suggestions by itself.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import os
 import threading
 import time
 from datetime import datetime, timedelta
@@ -39,6 +41,72 @@ CLOSE_GRACE = timedelta(seconds=20)
 OUTDATED_AFTER = timedelta(minutes=10)
 # /api/state is rebuilt at most this often (the page polls every 30 s).
 STATE_TTL_SECONDS = 10.0
+# The loop is unhealthy when its thread died, or no tick completed for this long (a tick is at
+# most a few minutes even with exchange retries). Railway only calls the healthcheck at deploy
+# time, so the watchdog exits the process instead and the ALWAYS restart policy restarts it;
+# the replay is idempotent, so a restart loses nothing.
+LOOP_STALE_AFTER_SECONDS = 45 * 60.0
+LOOP_STARTUP_GRACE_SECONDS = 20 * 60.0  # first tick may include a full history download
+WATCHDOG_INTERVAL_SECONDS = 30.0
+
+
+class LoopMonitor:
+    """Liveness of the background paper loop, from in-process monotonic time."""
+
+    def __init__(
+        self,
+        *,
+        stale_after: float = LOOP_STALE_AFTER_SECONDS,
+        startup_grace: float = LOOP_STARTUP_GRACE_SECONDS,
+        clock=time.monotonic,
+    ) -> None:
+        self.stale_after = stale_after
+        self.startup_grace = startup_grace
+        self.clock = clock
+        self.started = clock()
+        self.last_beat: float | None = None
+        self.thread: threading.Thread | None = None
+
+    def beat(self) -> None:
+        self.last_beat = self.clock()
+
+    def health(self) -> tuple[bool, str]:
+        if self.thread is None:
+            return True, "page only (loop disabled)"
+        if not self.thread.is_alive():
+            return False, "paper loop thread stopped"
+        now = self.clock()
+        if self.last_beat is None:
+            if now - self.started > self.startup_grace:
+                return False, "paper loop has not completed a tick since start"
+            return True, "starting"
+        age = now - self.last_beat
+        if age > self.stale_after:
+            return False, f"paper loop last ticked {age:.0f}s ago"
+        return True, "ok"
+
+
+def watchdog(
+    monitor: LoopMonitor,
+    stop: threading.Event,
+    *,
+    interval: float = WATCHDOG_INTERVAL_SECONDS,
+    exit_process=os._exit,
+    trader: Any = None,
+) -> None:
+    """Exit the process when the loop is unhealthy so the platform restarts the container."""
+    while not stop.wait(interval):
+        ok, reason = monitor.health()
+        if ok:
+            continue
+        log_event(log, logging.CRITICAL, "paper loop unhealthy; exiting for restart", error=reason)
+        if trader is not None:
+            # best effort: the exit below matters more than recording the alert
+            with contextlib.suppress(Exception):
+                trader.db.alert("CRITICAL", "LOOP_UNHEALTHY", f"{reason}; process restarted")
+        exit_process(1)
+        return
+
 
 REASON_VI: dict[str, str] = {
     "DATA_NOT_READY": "dữ liệu chưa sẵn sàng",
@@ -548,14 +616,19 @@ def loop_once(trader: Any) -> bool:
     return ran
 
 
-def run_loop(trader: Any, stop: threading.Event) -> None:
+def run_loop(trader: Any, stop: threading.Event, monitor: LoopMonitor | None = None) -> None:
     while not stop.is_set():
         loop_once(trader)
+        if monitor is not None:
+            monitor.beat()
         stop.wait(trader.cfg.poll_interval_seconds)
 
 
 def make_handler(
-    trader: Any, *, state_ttl_seconds: float = STATE_TTL_SECONDS
+    trader: Any,
+    *,
+    state_ttl_seconds: float = STATE_TTL_SECONDS,
+    monitor: LoopMonitor | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Read-only handler. ``/api/state`` is cached briefly so a public page that is polled (or
     hammered) does not rebuild the state on every request; errors are logged, not echoed."""
@@ -585,7 +658,11 @@ def make_handler(
             if path == "/":
                 self._send(200, html, "text/html; charset=utf-8")
             elif path == "/healthz":
-                self._send(200, b"ok", "text/plain")
+                ok, reason = monitor.health() if monitor is not None else (True, "ok")
+                if ok:
+                    self._send(200, b"ok", "text/plain")
+                else:
+                    self._send(503, f"unhealthy: {reason}".encode(), "text/plain")
             elif path == "/api/state":
                 try:
                     self._send(200, state_body(), "application/json")
@@ -605,11 +682,16 @@ def serve(trader: Any, port: int, *, host: str = HOST, loop: bool = True) -> Non
     """Run the paper loop (optional) and the read-only page. ``host`` stays 127.0.0.1 locally;
     a container behind a platform proxy (Railway) passes 0.0.0.0."""
     stop = threading.Event()
+    monitor = LoopMonitor()
     worker = None
     if loop:
-        worker = threading.Thread(target=run_loop, args=(trader, stop), daemon=True)
+        worker = threading.Thread(target=run_loop, args=(trader, stop, monitor), daemon=True)
+        monitor.thread = worker
         worker.start()
-    server = ThreadingHTTPServer((host, port), make_handler(trader))
+        threading.Thread(
+            target=watchdog, args=(monitor, stop), kwargs={"trader": trader}, daemon=True
+        ).start()
+    server = ThreadingHTTPServer((host, port), make_handler(trader, monitor=monitor))
     print(f"{LABEL}\nDashboard: http://{host}:{port}  (Ctrl+C để dừng)", flush=True)
     try:
         server.serve_forever()
