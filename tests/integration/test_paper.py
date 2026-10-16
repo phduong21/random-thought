@@ -401,3 +401,34 @@ def test_paper_start_must_be_utc(tmp_path):
     (cfg / "paper.yaml").write_text(yaml.safe_dump(paper))
     with pytest.raises(ConfigError, match="UTC"):
         trader(cfg, clock, ad)
+
+
+def test_strategy_c_paper_matches_backtest_with_4h_context(tmp_path):
+    """P14.8: paper syncs the 4h context of a 1h strategy and replays it like a backtest."""
+    from tests.integration.test_pullback_pipeline import SMALL_C
+
+    cfg, clock, ad = setup(tmp_path)
+    (cfg / "strategies" / "small_pullback_1h.yaml").write_text(yaml.safe_dump(SMALL_C))
+    paper = yaml.safe_load((cfg / "paper.yaml").read_text())
+    paper["strategies"] = [
+        {
+            "strategy_path": str(cfg / "strategies" / "small_pullback_1h.yaml"),
+            "symbols": ["BTC/USDT"],
+            "role": "candidate",
+        }
+    ]
+    (cfg / "paper.yaml").write_text(yaml.safe_dump(paper))
+    t = trader(cfg, clock, ad)
+    assert ("BTC/USDT", "4h") in t._pairs() and ("BTC/USDT", "1h") in t._pairs()
+    assert t.cycle().status == "OK"
+    advance(clock, 24 * 30)
+    assert t.cycle().status == "OK"
+    account = t.db.query("SELECT account FROM accounts")[0]["account"]
+    rc = reconcile_account(t, account)
+    assert rc["decisions_compared"] > 500
+    assert rc["decision_mismatches"] == [] and rc["order_mismatches"] == []
+    assert rc["orders_paper"] > 0
+    # an unchanged store reuses the cached features instead of recomputing them
+    cached = t._feature_cache[next(iter(t._feature_cache))][1]
+    t.cycle()
+    assert t._feature_cache[next(iter(t._feature_cache))][1] is cached

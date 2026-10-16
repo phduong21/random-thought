@@ -110,16 +110,24 @@ function countdown(iso) {
   return (h ? h + "h " : "") + m + "m " + String(s).padStart(2, "0") + "s";
 }
 
+function nextClose() {
+  const t = (state?.accounts || []).map((a) => a.next_close_utc).filter(Boolean).sort();
+  return t[0];
+}
+function timeframes() {
+  return [...new Set((state?.accounts || []).map((a) => a.timeframe))].sort().join(", ");
+}
+
 function renderStatus() {
   if (!state) return;
   const hb = state.loop_heartbeat_utc ? (Date.now() - new Date(state.loop_heartbeat_utc)) / 1000 : null;
   const alive = hb != null && hb < 300;
   const c = state.last_cycle;
-  const next = state.accounts[0]?.next_close_utc;
+  const next = nextClose();
   $("#status").innerHTML =
     `<span><i class="dot ${alive ? "ok" : "bad"}"></i>Vòng tự chạy: ${alive ? "đang chạy" : "không chạy (chỉ xem)"}</span>` +
     `<span><i class="dot ${c?.status === "OK" ? "ok" : "bad"}"></i>Lần cập nhật dữ liệu gần nhất: ${c ? dt(c.finished_at_utc || c.started_at_utc) + " · " + esc(c.status) : "chưa có"}</span>` +
-    `<span>Nến 4h tiếp theo đóng sau <b id="cd">${countdown(next)}</b></span>`;
+    `<span>Nến tiếp theo (${esc(timeframes())}) đóng sau <b id="cd">${countdown(next)}</b></span>`;
   $("#updated").textContent = "Cập nhật trang lúc " + new Date().toLocaleTimeString("vi-VN");
 }
 
@@ -167,7 +175,7 @@ function account(a) {
   const trades = a.trades.length ? `<div class="scroll"><table><tr><th>Thời gian</th><th>Coin</th><th>Lệnh</th><th>Trạng thái</th><th>Giá</th><th>Khối lượng</th><th>Phí</th><th>Lãi/lỗ chốt</th><th>Lý do</th></tr>
       ${a.trades.map((t) => `<tr><td>${dt(t.t)}</td><td>${esc(t.symbol)}</td><td>${t.side === "BUY" ? "Mua" : "Bán"}</td><td>${t.status === "FILLED" ? "Đã khớp (ảo)" : "Hủy"}</td>
       <td>${price(t.price)}</td><td>${t.quantity == null ? "" : t.quantity.toFixed(5)}</td><td>${money(t.fee)}</td><td class="${cls(t.pnl)}">${t.pnl == null ? "" : money(t.pnl)}</td><td>${esc(t.text)}</td></tr>`).join("")}</table></div>`
-    : `<div class="small">Chưa có lệnh ảo nào. Chiến lược 4h này thường chỉ có vài lệnh mỗi tháng.</div>`;
+    : `<div class="small">Chưa có lệnh ảo nào. ${a.timeframe === "4h" ? "Chiến lược 4h này thường chỉ có vài lệnh mỗi tháng." : "Lệnh chỉ xuất hiện khi đủ mọi điều kiện."}</div>`;
   const journal = a.journal.filter((j) => showRoutine || !j.routine);
   return `<h2>Gợi ý hiện tại · ${esc(a.label)}${roleTag(a)}</h2>
     ${a.evidence_note ? `<div class="banner" style="margin-top:0"><b>Mức độ tin cậy:</b> ${esc(a.evidence_note)}</div>` : ""}
@@ -204,8 +212,9 @@ function render() {
     top = `<h2>Tổng quan các tài khoản ảo</h2>
       <div class="small" style="margin-bottom:6px">Mỗi dòng là một tài khoản ảo riêng, ${money(accts[0].initial_equity)} USDT mỗi tài khoản. Bấm vào một dòng để xem chi tiết.
         Chỉ tài khoản <b>ứng viên</b> đã qua quy trình kiểm định; các tài khoản <b>quan sát</b> dùng cùng luật trên coin đã bị loại hoặc chưa kiểm định, chỉ để có thêm lệnh ảo mà xem, không phải bằng chứng.</div>
-      <div class="scroll"><table><tr><th>Tài khoản</th><th>Gợi ý hiện tại</th><th>Vốn ảo</th><th>Lãi/lỗ</th><th>Mua và giữ</th><th>Lệnh đã đóng</th></tr>
+      <div class="scroll"><table><tr><th>Tài khoản</th><th>Khung</th><th>Gợi ý hiện tại</th><th>Vốn ảo</th><th>Lãi/lỗ</th><th>Mua và giữ</th><th>Lệnh đã đóng</th></tr>
       ${accts.map((a) => `<tr class="pick ${a === sel ? "on" : ""}" data-acct="${esc(a.account)}"><td>${esc(a.label)}${a.role === "observation" ? "" : roleTag(a)}</td>
+        <td>${esc(a.timeframe)}</td>
         <td class="badges">${a.symbols_state.map((x) => `<span class="badge k-${x.advice.kind}">${esc(x.symbol.split("/")[0])}: ${KIND_VI[x.advice.kind] || x.advice.kind}</span>`).join("")}</td>
         <td>${money(a.equity)}</td><td class="${cls(a.return_pct)}">${pct(a.return_pct)}</td>
         <td class="${cls(a.benchmark_return_pct)}">${pct(a.benchmark_return_pct)}</td><td>${a.closed_trades}</td></tr>`).join("")}</table></div>
@@ -232,7 +241,7 @@ async function load() {
 
 load();
 setInterval(load, 30000);
-setInterval(() => { const el = $("#cd"); if (el && state) el.textContent = countdown(state.accounts[0]?.next_close_utc); }, 1000);
+setInterval(() => { const el = $("#cd"); if (el && state) el.textContent = countdown(nextClose()); }, 1000);
 </script>
 </body>
 </html>

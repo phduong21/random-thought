@@ -9,7 +9,7 @@
 
 - **Mục tiêu:** Xây engine Python tái lập được và kiểm toán được cho BTC/USDT và ETH/USDT (spot, long-only, swing) trên khung `1h` và `4h`. Engine tự thu thập và kiểm tra dữ liệu, tính indicator, sinh quyết định `BUY / HOLD / EXIT / NO_TRADE` có giải thích, qua risk engine độc lập, backtest có phí và slippage, đánh giá ngoài mẫu và walk-forward, rồi chạy paper trading. Mục tiêu là có **bằng chứng** chiến lược có edge hay không. Nhãn `REJECTED` hoặc `INSUFFICIENT_EVIDENCE` là kết quả hợp lệ.
 - **Giai đoạn hiện tại:** V1 đã nghiệm thu (Definition of Done có bằng chứng trong README). Chỉ còn giai đoạn **quan sát paper trading** (Giai đoạn 9).
-- **Tiến độ:** **121 / 124 task** đã xác minh hoàn thành, **≈ 98%**.
+- **Tiến độ:** **127 / 133 task** đã xác minh hoàn thành, **≈ 95%**.
 - **Task tiếp theo:** **P9.9** — Paper chạy 24/7 trên Railway (Singapore) từ 2026-10-16, tại https://paper-production-12bf.up.railway.app. Cần quan sát 4–8 tuần, đến khoảng 2026-11-13 → 2026-12-11, rồi làm review P9.10.
 - **Đo lại A 4h (GĐ 13, 2026-10-16):** trên holdout, điểm vào breakout của A **không tốt hơn vào lệnh ngẫu nhiên** (phân vị 54). Phần lãi nhỏ đến từ bộ lọc xu hướng và cách thoát lệnh. Cả 3 biến thể (giỏ 7 coin, lọc BTC, thoát chandelier) đều `REJECTED` trên holdout sạch của 7 coin.
 - **Mở rộng coin (GĐ 12, 2026-10-16):** thử đúng luật A 4h trên 7 coin chọn theo luật khai báo trước. **Cả 7 đều `REJECTED` ở validation**, nên không coin nào được thêm vào paper (xem C).
@@ -225,6 +225,18 @@ Mục tiêu: biết điểm vào lệnh của A có giá trị thật không (ư
 - [x] **P13.6** Lệnh `variants freeze/run`: đóng băng kế hoạch biến thể vào ledger; holdout chạy đúng một lần cho mỗi biến thể. → Integration test.
 - [x] **P13.7** Đóng băng rồi chạy V1–V3 (development, validation để tham khảo; holdout một lần) và ghi nhãn. → Report thật.
 - [x] **P13.8** Cập nhật plan 1h (Strategy C) theo kết quả GĐ 13. Chưa viết code. → Plan đã sửa. *(Bản 2 của plan: bỏ `min_atr_pct`; không lọc theo BTC; giữ cả hai luật tập trung lợi nhuận; dùng block bootstrap theo tháng với P ≤ 0,05; thêm tiêu chí "hơn vào lệnh ngẫu nhiên"; cổng gộp theo tháng; holdout chính trên 5 coin sạch; ghi trước tiêu chí paper. Sẽ ghi thành D-11 khi được phép code.)*
+
+### Giai đoạn 14 — Strategy C `trend_pullback` khung 1h (6/9)
+Mục tiêu: một điểm vào lệnh 1h mới, kiểm định bằng tiêu chí riêng cho 1h và phải hơn vào lệnh ngẫu nhiên. Thiết kế, gate và quy trình ở D-11 (ghi trước khi viết code).
+- [x] **P14.1** Ghi D-11 **trước** khi viết code của C. → Thời điểm ghi sớm hơn mọi code/experiment của C. *(D-11 ghi vào ledger `STRATEGY_PREREGISTRATION` lúc 17:21:40 UTC, trước mọi code của C; phần bổ sung ma trận robustness ghi lúc 17:4x UTC, trước mọi run)*
+- [x] **P14.2** Config, feature (RSI3, min RSI trong cửa sổ setup, bối cảnh 4h as-of), chiến lược C, reason code. → Unit test cho từng luật; test leakage (nến tương lai, nến 4h đang hình thành). *(11 test luật + 2 test leakage + 2 integration; warm-up 2.000 nến 1h)*
+- [x] **P14.3** Benchmark vào lệnh ngẫu nhiên cho C (giữ bộ lọc 4h, stop và cách thoát; hiệu chỉnh `p` lặp tới khi số lệnh lệch ≤ 5%). → Unit + integration test. *(`RandomEntryPullback`; hiệu chỉnh `p` lặp; tuần tự và song song cho kết quả giống hệt)*
+- [x] **P14.4** Gate riêng cho C: gate validation từng coin, cổng gộp theo tháng, kiểm tra holdout sạch trên 5 coin, gate holdout từng ứng viên. Protocol v2 đóng băng **trước** validation. → Test cho từng nhãn; protocol v2 vẫn giữ nguyên phần v1. *(Protocol v2 `841de8a0…` đóng băng lúc 17:37:09 UTC, trước mọi run validation của C. Đã đối chiếu với ledger: phần v1 không đổi gì, gồm gate, baseline A/B và biến thể A/B)*
+- [x] **P14.5** Development (in-sample) cho 14 coin và BTC+ETH chung, kèm chẩn đoán; tối đa 2 lần sửa, chỉ dựa trên development. → Report thật. *(v0.1.0 → v0.2.0: đổi `max_holding_bars` 72 → 240, lần sửa 1; không dùng lần sửa 2. Số liệu ở mục C.)*
+- [ ] **P14.6** Validation cho 14 coin, cổng gộp, đóng băng danh sách ứng viên. → Report thật.
+- [ ] **P14.7** Holdout: kiểm tra sạch trên ETC, TRX, DOT, ATOM, LINK, rồi chạy mỗi ứng viên đúng một lần. → Report thật.
+- [x] **P14.8** Paper chạy được C: đồng bộ nến 4h làm bối cảnh, cache feature, dashboard giải thích theo từng chiến lược. → Test: paper khớp backtest của C. *(Paper đồng bộ thêm nến 4h; cache feature; đối chiếu paper với backtest của C: 0 quyết định lệch, 0 lệnh lệch; dashboard có giải thích riêng cho C và hiện khung của từng tài khoản. Chưa deploy.)*
+- [ ] **P14.9** Đưa coin đạt lên paper và deploy; nếu không coin nào đạt thì ghi kết quả và hỏi bạn. → Deploy SUCCESS hoặc ghi nhận REJECTED.
 
 ---
 
@@ -472,6 +484,75 @@ Mục tiêu: biết điểm vào lệnh của A có giá trị thật không (ư
       - block bootstrap theo tháng P(≤ 0) ≤ 0,033, tức 0,10 chia cho 3 biến thể (Bonferroni).
     - **Ngoài gate:** development và validation chỉ để tham khảo, không dùng làm gate, vì validation của từng coin đã được xem ở GĐ 12.
     - Nếu nhiều biến thể cùng qua thì tất cả đều là ứng viên; không chọn "cái tốt nhất". Không sửa gì sau khi đóng băng.
+
+- **D-11 (2026-10-16, bạn chọn "làm D11 và code thuật toán 1h"; khai báo trước khi viết code của C):**
+  - **Chiến lược C `trend_pullback` v0.1.0**, khung 1h, bối cảnh từ nến 4h **đã đóng** (as-of join):
+    - Tham số:
+      - 4h EMA 20/100;
+      - RSI(3), ngưỡng quá bán 15, cửa sổ setup 3 nến;
+      - ATR(14);
+      - gap tối đa 0,5·ATR; stop 2,0·ATR;
+      - kênh thoát 12 nến; giữ tối đa 72 nến; cooldown 3.
+    - **Vào lệnh tại close `t`:**
+      - feature sẵn sàng, không ngay sau gap, đang flat, không cooldown;
+      - 4h: `htf_close > htf_EMA100` và `htf_EMA20 > htf_EMA100` (thiếu hoặc cũ thì chặn);
+      - `min(RSI3[t−3..t−1]) ≤ 15`;
+      - `close[t] > high[t−1]` và `close[t] > open[t]`.
+    - **Open `t+1`:** hủy nếu `open > close[t] + 0,5·ATR[t]` (`ENTRY_GAP_TOO_LARGE`) hoặc `open ≤ low[t]` (`PULLBACK_TRIGGER_FAILED_AT_NEXT_OPEN`). Stop = fill − 2·ATR[t].
+    - **Thoát lệnh:** stop (ưu tiên); close < đáy 12 nến trước (`DONCHIAN_EXIT`); `htf_close < htf_EMA100` (`HTF_REGIME_EXIT`); giữ đủ 72 nến (`MAX_HOLDING_PERIOD`, nến vào lệnh = 1).
+    - Risk dùng `risk.yaml` không đổi.
+  - **Vũ trụ:** 14 coin, mỗi coin một tài khoản riêng: BTC, ETH, BNB, SOL, XRP, DOGE, AVAX, ADA, NEAR, ETC, TRX, DOT, ATOM, LINK. Thêm tài khoản chung BTC+ETH để tham khảo, không dùng làm gate.
+  - **Sửa ở development:** tối đa 2 lần (v0.2, v0.3), **chỉ dựa trên development**, mỗi lần ghi freeze `STRATEGY_REVISION` vào ledger. Sau khi đóng băng protocol v2 thì không sửa nữa.
+  - **Gate validation, mỗi coin** (2023-02-14 → 2024-12-14):
+    1. ≥ 100 lệnh;
+    2. expectancy > 0 ở chi phí cơ bản và ở slippage 20 bps;
+    3. lợi nhuận gộp trước phí ≥ 2 × (phí + slippage);
+    4. block bootstrap theo tháng P(≤ 0) ≤ 0,05;
+    5. max DD ≤ 15%;
+    6. lệnh thắng lớn nhất ≤ 50% net **và** bỏ 3 lệnh thắng lớn nhất vẫn còn lãi;
+    7. walk-forward: hơn 50% cửa sổ dùng được có lãi, cần ≥ 6 cửa sổ;
+    8. phân vị expectancy so với vào lệnh ngẫu nhiên ≥ 90.
+    Mẫu không đủ thì nhãn là `INSUFFICIENT_EVIDENCE`; trượt khi mẫu đủ thì `REJECTED`.
+  - **Benchmark ngẫu nhiên của C:**
+    - Giữ bộ lọc 4h, feature sẵn sàng, luật gap, stop, cách thoát, risk và phí. Thay setup và trigger bằng một lần bốc ngẫu nhiên với xác suất `p`.
+    - Hiệu chỉnh `p` lặp: 100 lần chạy thử, tối đa 6 vòng, tới khi số lệnh lệch ≤ 5%.
+    - 500 lần chạy cho mỗi coin, mỗi giai đoạn. Thống kê là phân vị expectancy.
+  - **Cổng gộp validation:**
+    - Mỗi tháng lấy trung bình net PnL của 14 coin (coin không có lệnh tính là 0).
+    - Block bootstrap theo tháng, 5.000 lần: P(≤ 0) ≤ 0,10.
+    - Trượt thì không coin nào thành ứng viên.
+  - **Kiểm tra holdout sạch** (2024-12-14 → 2026-10-15):
+    - Chạy holdout một lần cho cả 5 coin ETC, TRX, DOT, ATOM, LINK, bất kể nhãn validation.
+    - Trung bình tháng của 5 coin: block bootstrap P(≤ 0) ≤ 0,10, và tổng net > 0 ở slippage 20 bps.
+    - Trượt thì không coin nào được lên paper.
+  - **Holdout từng ứng viên** (đúng một lần; coin sạch dùng luôn lần chạy ở bước trên):
+    - ≥ 40 lệnh;
+    - expectancy > 0 ở chi phí cơ bản và ở 20 bps;
+    - DD ≤ 15%;
+    - lệnh thắng lớn nhất ≤ 50% và bỏ 3 lệnh lớn nhất vẫn lãi;
+    - phân vị so với ngẫu nhiên ≥ 75.
+    Ứng viên thuộc BTC, ETH hoặc 7 coin của GĐ 13 được ghi chú "holdout đã bị biết".
+  - **Paper:** coin đạt chạy với role `candidate` và `paper_start_utc` riêng. Chỉ đánh giá hiệu quả khi đủ ≥ 30 lệnh mỗi coin. Tiêu chí vận hành: 0 lệch so với replay, 0 nến thiếu mà không có cảnh báo.
+  - **Số lần thử:** ghi số experiment trong ledger lúc đóng băng vào báo cáo.
+  - **Lần sửa 1 (v0.1.0 → v0.2.0), dựa trên development (in-sample) của 14 coin, trước khi đóng băng protocol v2:**
+    - Đổi `max_holding_bars` từ 72 lên **240**; các biến thể robustness của tham số này thành 160 / 400. Không đổi gì khác.
+    - Lý do:
+      - 200 lệnh thoát do time stop có lợi nhuận gộp trung bình +16% và đóng góp +44.351 USDT, tức time stop đang cắt mất đuôi lãi. Điều này trái với giả thuyết "để lệnh thắng chạy".
+      - Trung bình mỗi lệnh chỉ +0,39%, trong khi phí một vòng mua–bán khoảng 0,30%; lợi nhuận gộp chỉ bằng 1,26 lần chi phí.
+    - Đã ghi `STRATEGY_REVISION` vào ledger trước khi chạy lại.
+  - **Không dùng lần sửa 2.**
+    - Kết quả development của v0.2.0 trên 14 coin (3.230 lệnh): net +13.700 USDT; 11/14 coin có lãi; lợi nhuận gộp bằng 1,8 lần chi phí; tỷ lệ lệnh thắng 28,6%.
+    - Chẩn đoán theo ATR%, độ sâu RSI và khoảng cách giá 4h so với EMA không cho mẫu hình đơn điệu nào có lý do kinh tế: ATR% hình chữ U; nhịp càng sâu càng kém, ngược giả thuyết.
+    - Chọn nhóm từ các bảng này là overfit, nên giữ nguyên v0.2.0.
+  - **Bổ sung (17:4x UTC, trước mọi run của C; chép từ plan bản 2):**
+    - **Ma trận robustness**, mỗi lần chỉ đổi một tham số:
+      - `rsi_oversold` 10 / 20;
+      - `setup_window` 2 / 5;
+      - `exit_channel_lookback` 8 / 18;
+      - `initial_stop_atr_multiple` 1,5 / 2,5;
+      - `max_holding_bars` 48 / 120.
+    - **Kịch bản chi phí:** slippage 5 / 10 / 20 bps.
+    - **Walk-forward:** chọn tham số trong {baseline + các biến thể trên}, chỉ dựa trên cửa sổ train. Gate tính trên baseline.
 
 ### Ghi chú kỹ thuật
 - **N-01:** Code dựng ngay tại gốc repo (`src/quant_trading`, `configs/`, `tests/`), không có thư mục con `quant-trading/`.

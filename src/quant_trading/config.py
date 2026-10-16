@@ -132,6 +132,69 @@ class VariantPlanConfig(_Model):
     holdout_gate: VariantHoldoutGate
 
 
+class PullbackValidationGate(_Model):
+    min_closed_trades: PositiveInt
+    stress_slippage_rate: Annotated[float, Field(ge=0.0, lt=0.05)]
+    min_gross_to_cost_ratio: PositiveFloat
+    max_block_bootstrap_prob_le_zero: PositiveFraction
+    max_drawdown_pct: PositiveFraction
+    max_largest_winner_profit_share: PositiveFraction
+    net_positive_without_top_n: PositiveInt
+    min_positive_walk_forward_fraction: Fraction
+    min_usable_walk_forward_windows: PositiveInt
+    min_random_entry_percentile: Annotated[float, Field(ge=0.0, le=100.0)]
+
+
+class PullbackHoldoutGate(_Model):
+    min_closed_trades: PositiveInt
+    stress_slippage_rate: Annotated[float, Field(ge=0.0, lt=0.05)]
+    max_drawdown_pct: PositiveFraction
+    max_largest_winner_profit_share: PositiveFraction
+    net_positive_without_top_n: PositiveInt
+    min_random_entry_percentile: Annotated[float, Field(ge=0.0, le=100.0)]
+
+
+class PooledGate(_Model):
+    max_block_bootstrap_prob_le_zero: PositiveFraction
+
+
+class CleanHoldoutCheck(_Model):
+    symbols: list[Symbol] = Field(min_length=1)
+    max_block_bootstrap_prob_le_zero: PositiveFraction
+    stress_slippage_rate: Annotated[float, Field(ge=0.0, lt=0.05)]
+
+
+class RandomEntrySettings(_Model):
+    simulations: PositiveInt
+    pilot: PositiveInt
+    max_iterations: PositiveInt
+    tolerance: PositiveFraction
+
+
+class BlockBootstrapSettings(_Model):
+    samples: PositiveInt
+    seed: int
+
+
+class StrategyProtocolConfig(_Model):
+    """Per-strategy evaluation protocol (Strategy C, PROGRESS D-11)."""
+
+    strategy: str
+    universe: list[Symbol] = Field(min_length=1)
+    validation_gate: PullbackValidationGate
+    pooled_validation: PooledGate
+    clean_holdout: CleanHoldoutCheck
+    holdout_gate: PullbackHoldoutGate
+    random_entry: RandomEntrySettings
+    block_bootstrap: BlockBootstrapSettings
+
+    @model_validator(mode="after")
+    def _clean_in_universe(self) -> StrategyProtocolConfig:
+        if not set(self.clean_holdout.symbols) <= set(self.universe):
+            raise ValueError("clean holdout symbols must be part of the universe")
+        return self
+
+
 # --------------------------------------------------------------------------------------
 # Market specifications (exchange precision / minimums)
 # --------------------------------------------------------------------------------------
@@ -456,12 +519,37 @@ class TrendBreakoutChandelierParams(TrendBreakoutParams):
     chandelier_atr_multiple: PositiveFloat
 
 
+class TrendPullbackParams(_Model):
+    """Strategy C: buy the first reversal after a short 1h oversold dip inside a completed
+    higher-timeframe uptrend (PROGRESS D-11)."""
+
+    htf_timeframe: Literal["4h", "1d"]
+    htf_ema_fast_period: PositiveInt
+    htf_ema_slow_period: PositiveInt
+    rsi_period: PositiveInt
+    rsi_oversold: Annotated[float, Field(gt=0.0, lt=100.0)]
+    setup_window: PositiveInt
+    atr_period: PositiveInt
+    max_entry_gap_atr: Annotated[float, Field(ge=0.0)]
+    initial_stop_atr_multiple: PositiveFloat
+    exit_channel_lookback: PositiveInt
+    max_holding_bars: PositiveInt
+    cooldown_after_stop_bars: NonNegativeInt
+
+    @model_validator(mode="after")
+    def _htf_fast_below_slow(self) -> TrendPullbackParams:
+        if self.htf_ema_fast_period >= self.htf_ema_slow_period:
+            raise ValueError("htf_ema_fast_period must be < htf_ema_slow_period")
+        return self
+
+
 _PARAM_MODELS: dict[str, type[_Model]] = {
     "trend_breakout": TrendBreakoutParams,
     "trend_breakout_mtf": TrendBreakoutMtfParams,
     "mean_reversion": MeanReversionParams,
     "trend_breakout_mkt": TrendBreakoutMarketParams,
     "trend_breakout_chandelier": TrendBreakoutChandelierParams,
+    "trend_pullback": TrendPullbackParams,
 }
 
 
@@ -472,6 +560,7 @@ class StrategyConfig(_Model):
         "mean_reversion",
         "trend_breakout_mkt",
         "trend_breakout_chandelier",
+        "trend_pullback",
     ]
     version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     timeframe: DecisionTimeframe
@@ -482,6 +571,7 @@ class StrategyConfig(_Model):
         | TrendBreakoutChandelierParams
         | TrendBreakoutParams
         | MeanReversionParams
+        | TrendPullbackParams
     )
 
     @model_validator(mode="before")
@@ -497,9 +587,10 @@ class StrategyConfig(_Model):
     def _params_match_name(self) -> StrategyConfig:
         if type(self.parameters) is not _PARAM_MODELS[self.name]:
             raise ValueError(f"parameters do not match strategy {self.name}")
-        if isinstance(self.parameters, TrendBreakoutMtfParams):
+        htf = getattr(self.parameters, "htf_timeframe", None)
+        if htf is not None:
             order = {"1h": 1, "4h": 4, "1d": 24}
-            if order[self.parameters.htf_timeframe] <= order[self.timeframe]:
+            if order[htf] <= order[self.timeframe]:
                 raise ValueError("htf_timeframe must be higher than the decision timeframe")
         return self
 

@@ -27,4 +27,8 @@ def build_strategy(config: StrategyConfig) -> Strategy:
         from quant_trading.strategies.trend_breakout_chandelier import TrendBreakoutChandelier
 
         return TrendBreakoutChandelier(config)
+    if config.name == "trend_pullback":
+        from quant_trading.strategies.trend_pullback import TrendPullback
+
+        return TrendPullback(config)
     raise ValueError(f"unknown strategy {config.name}")

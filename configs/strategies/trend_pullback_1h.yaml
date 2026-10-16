@@ -1,0 +1,20 @@
+# Strategy C baseline v0.2.0 (revision 1 of 2 allowed on development data), 1h with completed-4h context (PROGRESS D-11). Bar counts are
+# 1h bars unless stated: setup_window 3 = 3h, exit channel 12 = 12h, max holding 72 = 3 days.
+name: trend_pullback
+version: 0.2.0
+timeframe: 1h
+symbols: ["BTC/USDT", "ETH/USDT", "BNB/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT", "AVAX/USDT",
+          "ADA/USDT", "NEAR/USDT", "ETC/USDT", "TRX/USDT", "DOT/USDT", "ATOM/USDT", "LINK/USDT"]
+parameters:
+  htf_timeframe: 4h
+  htf_ema_fast_period: 20        # 4h bars = 80h
+  htf_ema_slow_period: 100       # 4h bars = 400h (~16.7 days)
+  rsi_period: 3                  # 3h
+  rsi_oversold: 15
+  setup_window: 3                # dip must be within the 3 bars before the reversal bar
+  atr_period: 14                 # 14h
+  max_entry_gap_atr: 0.5
+  initial_stop_atr_multiple: 2.0
+  exit_channel_lookback: 12      # 12h
+  max_holding_bars: 240          # 10 days (v0.2: was 72, see PROGRESS D-11 revision 1)
+  cooldown_after_stop_bars: 3    # 3h (must equal risk.yaml)

@@ -160,6 +160,7 @@ class PaperTrader:
         self.clock = clock
         self.sleep = sleep
         self.strategies: list[tuple[PaperStrategy, StrategyConfig]] = []
+        self._feature_cache: dict[tuple[str, str], tuple[Any, pd.DataFrame]] = {}
         seen: set[str] = set()
         for ps in self.cfg.strategies:
             sc = load_config(ps.strategy_path, StrategyConfig)
@@ -179,7 +180,41 @@ class PaperTrader:
     # ------------------------------------------------------------------------------------
 
     def _pairs(self) -> list[tuple[str, str]]:
-        return sorted({(s, sc.timeframe) for ps, sc in self.strategies for s in ps.symbols})
+        """Decision timeframes plus any higher-timeframe context a strategy reads (C: 4h)."""
+        pairs = set()
+        for ps, sc in self.strategies:
+            htf = getattr(sc.parameters, "htf_timeframe", None)
+            for s in ps.symbols:
+                pairs.add((s, sc.timeframe))
+                if htf is not None:
+                    pairs.add((s, htf))
+        return sorted(pairs)
+
+    def _features(self, symbol: str, sc: StrategyConfig, candles: dict, segments: dict):
+        """Features are recomputed only when the stored candles changed (the loop re-checks
+        every few minutes, usually without a new candle)."""
+        htf = getattr(sc.parameters, "htf_timeframe", None)
+        parts = [(symbol, sc.timeframe)] + ([(symbol, htf)] if htf else [])
+        key = (
+            symbol,
+            config_hash(sc),
+            tuple(
+                (len(candles[k]), candles[k]["open_time_utc"].max(), tuple(segments[k]))
+                for k in parts
+            ),
+        )
+        hit = self._feature_cache.get((symbol, config_hash(sc)))
+        if hit is not None and hit[0] == key:
+            return hit[1]
+        df = compute_features(
+            candles[(symbol, sc.timeframe)],
+            sc,
+            segments[(symbol, sc.timeframe)],
+            htf_candles=candles[(symbol, htf)] if htf else None,
+            htf_segments=segments[(symbol, htf)] if htf else None,
+        )
+        self._feature_cache[(symbol, config_hash(sc))] = (key, df)
+        return df
 
     def _alert_once(self, key: str, severity: str, code: str, msg: str, account: str | None = None):
         if self.db.get_meta(f"alerted:{key}") is None:
@@ -305,7 +340,9 @@ class PaperTrader:
         rejected: list[str],
     ) -> AccountResult:
         account = account_id(sc, list(ps.symbols))
-        missing = [f"{s} {sc.timeframe}" for s in ps.symbols if (s, sc.timeframe) not in candles]
+        htf = getattr(sc.parameters, "htf_timeframe", None)
+        needed = [(s, tf) for s in ps.symbols for tf in (sc.timeframe, htf) if tf is not None]
+        missing = [f"{s} {tf}" for s, tf in needed if (s, tf) not in candles]
         if missing:
             self.db.alert(
                 "CRITICAL",
@@ -314,10 +351,7 @@ class PaperTrader:
                 account,
             )
             return AccountResult(account, "SKIPPED", error=f"data unavailable: {missing}")
-        frames = {
-            s: compute_features(candles[(s, sc.timeframe)], sc, segments[(s, sc.timeframe)])
-            for s in ps.symbols
-        }
+        frames = {s: self._features(s, sc, candles, segments) for s in ps.symbols}
         start = self._paper_start(account, frames, ps)
         meta = self.db.ensure_account(
             account,

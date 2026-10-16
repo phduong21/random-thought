@@ -22,12 +22,14 @@ import pandas as pd
 from quant_trading.backtest.runner import ExperimentOutput, Research, RunSpec
 from quant_trading.config import (
     GateConfig,
+    PullbackValidationGate,
     RobustnessConfig,
     StrategyConfig,
+    StrategyProtocolConfig,
     config_hash,
     load_config,
 )
-from quant_trading.evaluation.protocol import assert_protocol_unchanged
+from quant_trading.evaluation.protocol import assert_protocol_unchanged, strategy_protocol
 from quant_trading.evaluation.selection import select_parameters
 from quant_trading.evaluation.splits import SplitBoundaries
 
@@ -354,13 +356,186 @@ def apply_gates(
     return GateResult(label, passed, failed, insufficient, {"provisional": gates.provisional})
 
 
+def net_without_top(net: np.ndarray, n: int) -> float:
+    """Total net PnL after removing the ``n`` largest winning trades."""
+    if len(net) == 0:
+        return 0.0
+    top = np.sort(net)[::-1][:n]
+    return float(net.sum() - top.clip(min=0).sum())
+
+
+def apply_pullback_gates(
+    g: PullbackValidationGate,
+    *,
+    oos: dict[str, Any],
+    oos_valid: bool,
+    stress: dict[str, Any] | None,
+    wf: pd.DataFrame,
+    extra: dict[str, Any],
+) -> GateResult:
+    """Strategy C validation gate (PROGRESS D-11): predeclared, stricter on statistics, and
+    the entry must beat its random-entry twin."""
+    passed, failed, insufficient = [], [], []
+    n = oos["closed_trades"]
+    if not oos_valid:
+        insufficient.append("OOS run invalidated by a data gap affecting a pending exit")
+    if n < g.min_closed_trades:
+        insufficient.append(f"only {n} closed OOS trades (< {g.min_closed_trades})")
+    else:
+        passed.append(f"{n} closed OOS trades")
+    exp = oos.get("expectancy_net_usdt")
+    if exp is not None:
+        (passed if exp > 0 else failed).append(f"expectancy {exp:.2f} USDT/trade at base costs")
+    if stress is not None and stress.get("expectancy_net_usdt") is not None:
+        se = stress["expectancy_net_usdt"]
+        (passed if se > 0 else failed).append(
+            f"expectancy {se:.2f} USDT/trade at slippage {g.stress_slippage_rate}"
+        )
+    elif n:
+        insufficient.append("no stressed-cost run")
+    gross, costs = extra["gross_pnl_before_costs"], extra["total_costs"]
+    if n:
+        ratio = gross / costs if costs > 0 else float("inf")
+        (passed if ratio >= g.min_gross_to_cost_ratio else failed).append(
+            f"gross before costs = {ratio:.2f} x costs (min {g.min_gross_to_cost_ratio})"
+        )
+    p = extra["block_bootstrap"].get("prob_mean_le_zero")
+    if p is None:
+        insufficient.append("no trades for the monthly block bootstrap")
+    else:
+        (passed if p <= g.max_block_bootstrap_prob_le_zero else failed).append(
+            f"monthly block bootstrap P(mean<=0) = {p:.3f} "
+            f"(max {g.max_block_bootstrap_prob_le_zero})"
+        )
+    dd = oos.get("max_drawdown")
+    if dd is not None:
+        (passed if -dd <= g.max_drawdown_pct else failed).append(f"max drawdown {dd:.2%}")
+    share = extra["largest_winner_share"]
+    if share is not None:
+        (passed if share <= g.max_largest_winner_profit_share else failed).append(
+            f"largest winner = {share:.0%} of net profit"
+        )
+    elif n:
+        failed.append("no net profit")
+    if n:
+        rest = extra["net_without_top_n"]
+        (passed if rest > 0 else failed).append(
+            f"net without the {g.net_positive_without_top_n} largest winners = {rest:.0f} USDT"
+        )
+    usable = wf[wf["baseline_usable"]] if not wf.empty else wf
+    if len(usable) < g.min_usable_walk_forward_windows:
+        insufficient.append(
+            f"only {len(usable)} usable walk-forward windows "
+            f"(< {g.min_usable_walk_forward_windows})"
+        )
+    else:
+        frac = float(usable["baseline_positive"].mean())
+        (passed if frac > g.min_positive_walk_forward_fraction else failed).append(
+            f"{int(usable['baseline_positive'].sum())}/{len(usable)} walk-forward windows "
+            f"positive ({frac:.0%})"
+        )
+    pct = extra["random_entry"].get("percentile_expectancy")
+    if pct is None or not np.isfinite(pct):
+        insufficient.append("random-entry benchmark unavailable")
+    else:
+        (passed if pct >= g.min_random_entry_percentile else failed).append(
+            f"expectancy percentile vs random entry = {pct:.1f} "
+            f"(min {g.min_random_entry_percentile:.0f})"
+        )
+    if failed and n >= g.min_closed_trades and oos_valid:
+        label = "REJECTED"
+    elif failed or insufficient:
+        label = "INSUFFICIENT_EVIDENCE"
+    else:
+        label = "PAPER_CANDIDATE"
+    return GateResult(label, passed, failed, insufficient, {"protocol": "trend_pullback D-11"})
+
+
+def strategy_extras(
+    research: Research,
+    out: ExperimentOutput,
+    strat_cfg: StrategyConfig,
+    symbols: tuple[str, ...],
+    period: str,
+    proto: StrategyProtocolConfig,
+    workers: int | None,
+    seed_offset: int = 0,
+) -> dict[str, Any]:
+    """Numbers the per-strategy gates need beyond the standard evaluation."""
+    import os
+
+    from quant_trading.backtest.costs import CostModel
+    from quant_trading.data.schema import timeframe_delta
+    from quant_trading.evaluation.benchmark_tests import (
+        Setup,
+        block_bootstrap,
+        random_entry_percentile,
+        window_frames,
+    )
+
+    trades = out.result.trades
+    net = np.array([t.net_pnl for t in trades], dtype="float64")
+    tm = out.metrics["trades"]
+    total = float(net.sum()) if len(net) else 0.0
+    tdf = pd.DataFrame(
+        [{"exit_time_utc": t.exit_time, "net_pnl": t.net_pnl} for t in trades],
+        columns=["exit_time_utc", "net_pnl"],
+    )
+    bb = proto.block_bootstrap
+    start, end = research.boundaries.window(period)
+    setup = Setup(
+        strat_cfg,
+        window_frames(
+            {s: research.features(s, strat_cfg) for s in symbols},
+            start,
+            end,
+            timeframe_delta(strat_cfg.timeframe),
+        ),
+        research.risk_cfg,
+        CostModel.from_config(research.costs_cfg),
+        {s: research.markets_cfg.markets[s] for s in symbols},
+        research.bt_cfg.initial_equity_usdt,
+        start,
+        end,
+    )
+    re_cfg = proto.random_entry
+    rnd = random_entry_percentile(
+        setup,
+        n=re_cfg.simulations,
+        pilot=re_cfg.pilot,
+        max_iterations=re_cfg.max_iterations,
+        tolerance=re_cfg.tolerance,
+        seed_offset=seed_offset,
+        workers=workers if workers is not None else max(1, (os.cpu_count() or 2) - 1),
+    )
+    if rnd["strategy_trades"] != len(net):
+        raise RuntimeError("random-entry reference does not reproduce the evaluated run")
+    sims = rnd.pop("sims")
+    rnd.pop("result")
+    return {
+        "gross_pnl_before_costs": float(sum(t.gross_pnl for t in trades)),
+        "total_costs": float(tm["total_fees"] + tm["total_slippage"]),
+        "largest_winner_share": float(net.max() / total)
+        if len(net) and total > 0 and net.max() > 0
+        else None,
+        "net_without_top_n": net_without_top(net, proto.validation_gate.net_positive_without_top_n),
+        "block_bootstrap": block_bootstrap(tdf, bb.samples, bb.seed),
+        "random_entry": rnd,
+        "random_sims": sims,
+    }
+
+
 # --------------------------------------------------------------------------------------
 # orchestration
 # --------------------------------------------------------------------------------------
 
 
 def evaluate_validation(
-    research: Research, strategy_path: str, symbols: tuple[str, ...]
+    research: Research,
+    strategy_path: str,
+    symbols: tuple[str, ...],
+    *,
+    workers: int | None = None,
 ) -> dict[str, Any]:
     assert_protocol_unchanged(research.configs_dir, research.ledger)
     rob = load_config(research.configs_dir / "robustness.yaml", RobustnessConfig)
@@ -378,17 +553,41 @@ def evaluate_validation(
     wf = walk_forward(research, base, variants)
     sub = subperiods(out, symbols[0])
     conc = concentration(out)
-    gates = research.eval_cfg.gates
-    stress_row = costs[costs["slippage_per_side"] == gates.stress_slippage_rate_for_gate]
-    gate = apply_gates(
-        gates,
-        oos=_summ(out),
-        oos_valid=out.status == "COMPLETED",
-        stress=stress_row.iloc[0].to_dict() if len(stress_row) else None,
-        wf=wf,
-        conc=conc,
-    )
+    proto = strategy_protocol(research.configs_dir, strat_cfg.name)
+    extra = None
+    if proto is None:
+        gates = research.eval_cfg.gates
+        stress_row = costs[costs["slippage_per_side"] == gates.stress_slippage_rate_for_gate]
+        gate = apply_gates(
+            gates,
+            oos=_summ(out),
+            oos_valid=out.status == "COMPLETED",
+            stress=stress_row.iloc[0].to_dict() if len(stress_row) else None,
+            wf=wf,
+            conc=conc,
+        )
+    else:
+        extra = strategy_extras(research, out, strat_cfg, symbols, "validation", proto, workers)
+        g = proto.validation_gate
+        stress_row = costs[costs["slippage_per_side"] == g.stress_slippage_rate]
+        gate = apply_pullback_gates(
+            g,
+            oos=_summ(out),
+            oos_valid=out.status == "COMPLETED",
+            stress=stress_row.iloc[0].to_dict() if len(stress_row) else None,
+            wf=wf,
+            extra=extra,
+        )
     report_dir = out.report_dir
+    if extra is not None:
+        extra.pop("random_sims").to_csv(report_dir / "random_entry_validation.csv", index=False)
+        (report_dir / "strategy_gate_inputs.json").write_text(
+            json.dumps(extra, indent=2, default=str)
+        )
+        gate.details["inputs"] = {k: v for k, v in extra.items() if k != "random_entry"}
+        gate.details["random_entry"] = {
+            k: v for k, v in extra["random_entry"].items() if k != "calibration"
+        }
     costs.to_csv(report_dir / "cost_sensitivity.csv", index=False)
     robust.to_csv(report_dir / "robustness_matrix.csv", index=False)
     wf.to_csv(report_dir / "walk_forward_windows.csv", index=False)

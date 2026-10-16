@@ -34,6 +34,7 @@ from quant_trading.risk.engine import RiskEngine
 from quant_trading.strategies import build_strategy
 from quant_trading.strategies.base import EntryEvaluation, OpenCheck, Row
 from quant_trading.strategies.trend_breakout import TrendBreakout
+from quant_trading.strategies.trend_pullback import TrendPullback
 
 PLAN = {  # PROGRESS D-10, priority 1 (frozen in the ledger before the first run)
     "n_simulations": 1000,
@@ -72,6 +73,57 @@ class RandomEntryTrend(TrendBreakout):
         if next_open > max_open:
             return OpenCheck(False, ReasonCode.ENTRY_GAP_TOO_LARGE, {"max_entry_open": max_open})
         return OpenCheck(True)
+
+
+class RandomEntryPullback(TrendPullback):
+    """Strategy C with the oversold setup and reversal trigger replaced by a random draw inside
+    the same completed-4h regime; gap rule, stop and exits are C's (PROGRESS D-11)."""
+
+    def __init__(self, config: StrategyConfig, probability: float) -> None:
+        super().__init__(config)
+        self.probability = probability
+
+    def evaluate_entry(self, row: Row) -> EntryEvaluation:
+        rules = self.regime(row)
+        if not _all_finite(row.get("atr"), row.get("htf_close"), row.get("htf_ema_slow")):
+            return EntryEvaluation(False, {"features_finite": False, **rules, "random_draw": None})
+        rules = {
+            "features_finite": True,
+            **rules,
+            "random_draw": bool(row[RAND_COL] < self.probability),
+        }
+        candidate = bool(all(rules.values()))
+        reasons = [ReasonCode.HTF_REGIME_PASSED] if candidate else []
+        return EntryEvaluation(candidate, rules, reasons)
+
+    def check_entry_at_open(self, signal_row: Row, next_open: float) -> OpenCheck:
+        # C's gap rule only: the "open <= low[t]" rule belongs to the reversal trigger
+        max_open = signal_row["close"] + self.p.max_entry_gap_atr * signal_row["atr"]
+        if next_open > max_open:
+            return OpenCheck(False, ReasonCode.ENTRY_GAP_TOO_LARGE, {"max_entry_open": max_open})
+        return OpenCheck(True)
+
+
+def _all_finite(*vals: object) -> bool:
+    return all(isinstance(v, int | float) and math.isfinite(v) for v in vals)
+
+
+def make_random(config: StrategyConfig, probability: float):
+    """The random-entry twin of a strategy: same filter, stop and exits; entry = coin flip."""
+    if config.name == "trend_breakout":
+        return RandomEntryTrend(config, probability)
+    if config.name == "trend_pullback":
+        return RandomEntryPullback(config, probability)
+    raise ValueError(f"no random-entry benchmark defined for {config.name}")
+
+
+def regime_mask(config: StrategyConfig, w: pd.DataFrame) -> pd.Series:
+    """Bars on which the random twin may draw (the strategy's filter, not its trigger)."""
+    if config.name == "trend_pullback":
+        cond = (w["htf_close"] > w["htf_ema_slow"]) & (w["htf_ema_fast"] > w["htf_ema_slow"])
+    else:
+        cond = (w["close"] > w["ema_slow"]) & (w["ema_fast"] > w["ema_slow"])
+    return (w["features_ready"] & cond).fillna(False)
 
 
 @dataclass
@@ -127,7 +179,7 @@ def _random_frames(frames: dict[str, pd.DataFrame], seed: int) -> dict[str, pd.D
 
 def run_random(setup: Setup, p: float, seed: int) -> dict[str, Any]:
     rs = Setup(**{**setup.__dict__, "frames": _random_frames(setup.frames, seed)})
-    out = simulate(rs, RandomEntryTrend(setup.strategy, p))
+    out = simulate(rs, make_random(setup.strategy, p))
     out.pop("result")
     return {"seed": seed, "p": p, **out}
 
@@ -155,11 +207,7 @@ def eligible_bars(setup: Setup) -> int:
     n = 0
     for f in setup.frames.values():
         w = f[(f["close_time_utc"] > setup.start) & (f["close_time_utc"] <= setup.end)]
-        n += int(
-            (w["features_ready"] & (w["close"] > w["ema_slow"]) & (w["ema_fast"] > w["ema_slow"]))
-            .fillna(False)
-            .sum()
-        )
+        n += int(regime_mask(setup.strategy, w).sum())
     return n
 
 
@@ -172,6 +220,71 @@ def calibrate(
     pilot_trades = np.mean([r["trades"] for r in runs])
     p = min(1.0, p0 * target_trades / max(pilot_trades, 1e-9))
     return p, float(pilot_trades)
+
+
+def calibrate_iterative(
+    setup: Setup,
+    target_trades: int,
+    *,
+    pilot: int,
+    offset: int,
+    max_iterations: int,
+    tolerance: float,
+    workers: int = 1,
+) -> dict[str, Any]:
+    """Rescale ``p`` until the pilot's mean trade count is within ``tolerance`` of the target
+    (trade count only; never PnL). Used for Strategy C (PROGRESS D-11)."""
+    p = min(1.0, target_trades / max(1, eligible_bars(setup)))
+    history = []
+    for it in range(max_iterations):
+        runs = run_many(setup, p, [offset + it * pilot + i for i in range(pilot)], workers)
+        mean = float(np.mean([r["trades"] for r in runs]))
+        history.append({"p": p, "mean_trades": mean})
+        if target_trades == 0 or abs(mean - target_trades) <= tolerance * target_trades:
+            return {"p": p, "mean_trades": mean, "converged": True, "history": history}
+        if p >= 1.0 and mean < target_trades:
+            break  # cannot draw more often than every eligible bar
+        p = min(1.0, p * target_trades / max(mean, 1e-9))
+    return {"p": p, "mean_trades": mean, "converged": False, "history": history}
+
+
+def random_entry_percentile(
+    setup: Setup,
+    *,
+    n: int,
+    pilot: int,
+    max_iterations: int,
+    tolerance: float,
+    seed_offset: int = 0,
+    workers: int = 1,
+) -> dict[str, Any]:
+    """Strategy vs its random-entry twin on one setup: expectancy percentile (PROGRESS D-11)."""
+    ref = simulate(setup, build_strategy(setup.strategy))
+    cal = calibrate_iterative(
+        setup,
+        ref["trades"],
+        pilot=pilot,
+        offset=1_000_000 + seed_offset,
+        max_iterations=max_iterations,
+        tolerance=tolerance,
+        workers=workers,
+    )
+    sims = pd.DataFrame(run_many(setup, cal["p"], [seed_offset + i for i in range(n)], workers))
+    return {
+        "strategy_trades": ref["trades"],
+        "strategy_expectancy": ref["expectancy"],
+        "calibration": cal,
+        "random_mean_trades": float(sims["trades"].mean()) if len(sims) else math.nan,
+        "random_expectancy_p50": float(sims["expectancy"].median()) if len(sims) else math.nan,
+        "percentile_expectancy": percentile(ref["expectancy"], sims["expectancy"].to_numpy())
+        if len(sims)
+        else math.nan,
+        "percentile_net_pnl": percentile(ref["net_pnl"], sims["net_pnl"].to_numpy())
+        if len(sims)
+        else math.nan,
+        "sims": sims,
+        "result": ref["result"],
+    }
 
 
 def percentile(value: float, sample: np.ndarray) -> float:

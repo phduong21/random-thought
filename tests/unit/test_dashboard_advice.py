@@ -165,3 +165,80 @@ def test_prices_keep_precision_for_low_priced_coins():
     assert fmt_price(2.34567) == "2.3457"  # e.g. XRP, NEAR
     assert fmt_price(0.081234) == "0.081234"  # e.g. DOGE
     assert fmt_price(None) == "n/a"
+
+
+C_PARAMS = {
+    "initial_stop_atr_multiple": 2.0,
+    "max_entry_gap_atr": 0.5,
+    "exit_channel_lookback": 12,
+    "max_holding_bars": 240,
+}
+
+
+def c_decision(action, codes, **kw):
+    base = {
+        "action": action,
+        "reason_codes": codes,
+        "execution_status": "NOT_APPLICABLE",
+        "features": {
+            "open": 99.0,
+            "high": 101.5,
+            "low": 98.0,
+            "close": 100.0,
+            "atr": 2.0,
+            "exit_channel_low": 95.0,
+            "htf_ema_slow": 90.0,
+        },
+        "rule_results": {},
+        "stop_loss_price": None,
+    }
+    base.update(kw)
+    return base
+
+
+def test_strategy_c_buy_band_uses_signal_low_and_gap():
+    d = c_decision(
+        "ENTER_LONG",
+        ["HTF_REGIME_PASSED", "PULLBACK_SETUP_CONFIRMED", "REVERSAL_CONFIRMED"],
+        execution_status="PENDING_NEXT_OPEN",
+    )
+    a = advise(d, None, params=C_PARAMS, equity=10_000, strategy="trend_pullback")
+    assert a["kind"] == "BUY"
+    assert "98.00" in a["steps"][0] and "101.00" in a["steps"][0]  # low[t] .. close + 0.5 ATR
+
+
+def test_strategy_c_hold_lists_its_three_exits():
+    d = c_decision("HOLD", ["POSITION_HELD"], stop_loss_price=96.0)
+    a = advise(d, {"quantity": 1}, params=C_PARAMS, equity=10_000, strategy="trend_pullback")
+    text = " ".join(a["steps"])
+    assert "96.00" in text and "95.00" in text and "90.00" in text and "240" in text
+
+
+def test_strategy_c_wait_names_the_next_trigger():
+    rules = {
+        "features_finite": True,
+        "htf_close_above_ema_slow": True,
+        "htf_ema_fast_above_ema_slow": True,
+        "oversold_setup": True,
+        "close_above_prev_high": False,
+        "close_above_open": True,
+    }
+    d = c_decision("NO_TRADE", ["NO_ENTRY_SETUP"], rule_results=rules)
+    a = advise(d, None, params=C_PARAMS, equity=10_000, strategy="trend_pullback")
+    assert a["kind"] == "WAIT" and "101.50" in a["steps"][1]  # close above high[t]
+    assert [c["label"] for c in a["conditions"]][:2] == [
+        "Giá 4h đóng trên EMA100 của 4h",
+        "EMA20 4h nằm trên EMA100 4h",
+    ]
+    off = advise(
+        c_decision(
+            "NO_TRADE",
+            ["NO_ENTRY_SETUP"],
+            rule_results={**rules, "htf_close_above_ema_slow": False},
+        ),
+        None,
+        params=C_PARAMS,
+        equity=10_000,
+        strategy="trend_pullback",
+    )
+    assert "4h chưa tăng" in off["steps"][1]

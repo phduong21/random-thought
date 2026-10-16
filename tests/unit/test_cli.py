@@ -15,6 +15,7 @@ EXPECTED_COMMANDS = {
     "research-summary",
     "benchmark-tests",
     "variants",
+    "pullback",
     "paper",
     "dashboard",
     "signals",

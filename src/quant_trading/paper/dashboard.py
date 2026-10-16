@@ -137,6 +137,11 @@ REASON_VI: dict[str, str] = {
     "SLOW_TREND_FAILURE": "giá đóng dưới EMA chậm (xu hướng gãy)",
     "CHANDELIER_EXIT": "giá đóng dưới mức chandelier (đỉnh gần nhất − 3 ATR)",
     "MARKET_REGIME_PASSED": "BTC cũng đang trong xu hướng tăng",
+    "HTF_REGIME_PASSED": "xu hướng 4h đang tăng",
+    "PULLBACK_SETUP_CONFIRMED": "vừa có nhịp quá bán ngắn (RSI3 thấp)",
+    "REVERSAL_CONFIRMED": "nến đảo chiều: đóng trên đỉnh nến trước",
+    "PULLBACK_TRIGGER_FAILED_AT_NEXT_OPEN": "giá mở nến sau thủng đáy nến tín hiệu, hủy lệnh",
+    "HTF_REGIME_EXIT": "xu hướng 4h gãy (đóng dưới EMA chậm 4h)",
     "RETURN_TO_MEAN": "giá về lại trung bình",
     "RSI_RECOVERY_EXIT": "RSI đã hồi phục",
     "MAX_HOLDING_PERIOD": "giữ quá thời gian tối đa",
@@ -153,6 +158,14 @@ RULE_VI: dict[str, str] = {
     "close_above_breakout_level": "Giá đóng vượt đỉnh của các nến trước",
     "close_below_exit_channel_low": "Giá đóng thủng đáy kênh thoát",
     "close_below_ema_slow": "Giá đóng dưới EMA chậm",
+    # Strategy C (trend_pullback, 1h)
+    "htf_close_above_ema_slow": "Giá 4h đóng trên EMA100 của 4h",
+    "htf_ema_fast_above_ema_slow": "EMA20 4h nằm trên EMA100 4h",
+    "oversold_setup": "Vừa có nhịp quá bán ngắn (RSI3 ≤ ngưỡng) trong vài nến trước",
+    "close_above_prev_high": "Nến đóng trên đỉnh của nến trước",
+    "close_above_open": "Nến tăng (đóng cao hơn mở)",
+    "htf_close_below_ema_slow": "Xu hướng 4h gãy (đóng dưới EMA100 4h)",
+    "max_holding_bars_reached": "Đã giữ đủ thời gian tối đa",
 }
 
 BLOCKING = {
@@ -246,6 +259,7 @@ def advise(
     *,
     params: dict[str, Any],
     equity: float | None,
+    strategy: str = "trend_breakout",
 ) -> dict[str, Any]:
     """Turn the latest persisted decision into a plain-language suggestion.
 
@@ -277,7 +291,13 @@ def advise(
         level = f.get("breakout_level")
         gap = params.get("max_entry_gap_atr")
         steps = []
-        if level is not None and gap is not None and close is not None and atr is not None:
+        if strategy == "trend_pullback" and None not in (gap, close, atr, f.get("low")):
+            steps.append(
+                f"Mua ở giá mở của nến mới, chỉ khi giá mở cao hơn {fmt_price(f['low'])} (đáy "
+                f"nến tín hiệu) và không quá {fmt_price(close + gap * atr)}; ngoài khoảng này "
+                f"thuật toán bỏ lệnh."
+            )
+        elif level is not None and gap is not None and close is not None and atr is not None:
             steps.append(
                 f"Mua ở giá mở của nến mới, chỉ khi giá mở nằm trong khoảng "
                 f"{fmt_price(level)} – {fmt_price(close + gap * atr)} (ngoài khoảng này thuật "
@@ -326,6 +346,26 @@ def advise(
             "conditions": conditions,
         }
 
+    if action == "HOLD" and strategy == "trend_pullback":
+        stop = fmt_price(decision.get("stop_loss_price"))
+        steps = [f"Giữ stop-loss tại {stop} (bán ngay nếu giá chạm)."]
+        if f.get("exit_channel_low") is not None:
+            steps.append(
+                f"Bán nếu một nến 1h đóng dưới {fmt_price(f['exit_channel_low'])} "
+                f"(đáy {params.get('exit_channel_lookback')} nến trước, cập nhật mỗi giờ)."
+            )
+        if f.get("htf_ema_slow") is not None:
+            steps.append(f"Bán nếu nến 4h đóng dưới EMA100 4h ≈ {fmt_price(f['htf_ema_slow'])}.")
+        if params.get("max_holding_bars"):
+            steps.append(f"Giữ tối đa {params['max_holding_bars']} nến 1h rồi bán.")
+        return {
+            "kind": "HOLD",
+            "headline": "GIỮ vị thế",
+            "steps": steps,
+            "why": "Chưa có điều kiện thoát nào xảy ra.",
+            "conditions": conditions,
+        }
+
     if action == "HOLD":
         stop = decision.get("stop_loss_price")
         exit_levels = [x for x in (f.get("exit_channel_low"), f.get("ema_slow")) if x is not None]
@@ -345,7 +385,10 @@ def advise(
 
     # NO_TRADE
     blockers = [c for c in codes if c in BLOCKING]
-    candidate = "CLOSE_BREAKOUT_CONFIRMED" in codes or "OVERSOLD_RECOVERY_CONFIRMED" in codes
+    candidate = any(
+        c in codes
+        for c in ("CLOSE_BREAKOUT_CONFIRMED", "OVERSOLD_RECOVERY_CONFIRMED", "REVERSAL_CONFIRMED")
+    )
     if candidate or blockers:
         return {
             "kind": "BLOCKED",
@@ -355,6 +398,28 @@ def advise(
             "conditions": conditions,
         }
     steps = ["Không làm gì, chờ nến tiếp theo."]
+    if strategy == "trend_pullback":
+        regime = rules.get("htf_close_above_ema_slow") and rules.get("htf_ema_fast_above_ema_slow")
+        if not rules:
+            pass
+        elif not regime:
+            steps.append("Xu hướng 4h chưa tăng: thuật toán chỉ mua khi 4h đang tăng.")
+        elif rules.get("oversold_setup") and f.get("high") is not None:
+            steps.append(
+                f"Đã có nhịp quá bán; tín hiệu mua cần một nến 1h tăng đóng trên "
+                f"{fmt_price(f['high'])}."
+            )
+        else:
+            steps.append(
+                "Xu hướng 4h đang tăng; chờ một nhịp giảm ngắn (RSI3 rất thấp) rồi đảo chiều."
+            )
+        return {
+            "kind": "WAIT",
+            "headline": "Đứng ngoài",
+            "steps": steps,
+            "why": reasons_vi(codes),
+            "conditions": conditions,
+        }
     level = f.get("breakout_level")
     trend_ok = rules.get("close_above_ema_slow") and rules.get("ema_fast_above_ema_slow")
     if level is not None and trend_ok:
@@ -498,7 +563,7 @@ def build_state(trader: Any) -> dict[str, Any]:
                         valid_until is not None and now > valid_until + OUTDATED_AFTER
                     ),
                     "position": pos,
-                    "advice": advise(d, pos, params=params, equity=equity),
+                    "advice": advise(d, pos, params=params, equity=equity, strategy=sc.name),
                 }
             )
         journal = []

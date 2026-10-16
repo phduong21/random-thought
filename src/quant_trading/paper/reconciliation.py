@@ -26,13 +26,19 @@ def reconcile_account(trader: Any, account: str) -> dict[str, Any]:
     sc = load_config(acct["strategy_path"], StrategyConfig)
     symbols = acct["symbols"].split(",")
     start = pd.Timestamp(acct["paper_start_utc"])
+    from quant_trading.data.validation import assess_dataset, validate_candles
+
+    def load(symbol: str, tf: str):
+        df = trader.store.read(trader.data_cfg.exchange, symbol, tf)
+        a = assess_dataset(validate_candles(df, tf), trader.data_cfg.quality)
+        return df, [(g.first_open, g.last_open) for g in a.segments]
+
+    htf = getattr(sc.parameters, "htf_timeframe", None)
     frames = {}
     for s in symbols:
-        df = trader.store.read(trader.data_cfg.exchange, s, sc.timeframe)
-        from quant_trading.data.validation import assess_dataset, validate_candles
-
-        a = assess_dataset(validate_candles(df, sc.timeframe), trader.data_cfg.quality)
-        frames[s] = compute_features(df, sc, [(g.first_open, g.last_open) for g in a.segments])
+        df, segs = load(s, sc.timeframe)
+        hdf, hsegs = load(s, htf) if htf else (None, None)
+        frames[s] = compute_features(df, sc, segs, htf_candles=hdf, htf_segments=hsegs)
     costs = CostModel.from_config(trader.costs_cfg)
     risk = RiskEngine(
         trader.risk_cfg,

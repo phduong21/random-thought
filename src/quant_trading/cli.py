@@ -58,7 +58,9 @@ def _evaluate(args: argparse.Namespace) -> int:
 
         res = evaluate_holdout(research, args.strategy, tuple(args.symbols))
     else:
-        res = evaluate_validation(research, args.strategy, tuple(args.symbols))
+        res = evaluate_validation(
+            research, args.strategy, tuple(args.symbols), workers=args.workers
+        )
     g = res["gate"]
     print(f"experiment_id={res['experiment_id']} stage={args.stage.upper()} label={res['label']}")
     print("passed: " + ("; ".join(g.passed) or "none"))
@@ -135,12 +137,48 @@ def _variants(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pullback(args: argparse.Namespace) -> int:
+    from quant_trading.backtest.runner import Research
+    from quant_trading.evaluation.pullback import (
+        evaluate_pullback_holdout,
+        freeze_pullback_candidates,
+    )
+
+    research = Research(args.configs)
+    if args.pullback_command == "freeze-candidates":
+        c = freeze_pullback_candidates(research, args.name)
+        pv = c["pooled_validation"]
+        print(
+            f"frozen CANDIDATE_CONFIG {args.name} {c['hash'][:16]} | pooled monthly P(mean<=0)="
+            f"{pv['prob_mean_le_zero']} (limit {pv['limit']}) passed={pv['passed']}"
+        )
+        print("labels: " + ", ".join(f"{k} {v}" for k, v in c["validation_labels"].items()))
+        print("candidates: " + (", ".join(x["symbols"][0] for x in c["candidates"]) or "none"))
+        return 0
+    res = evaluate_pullback_holdout(research, args.name, workers=args.workers)
+    cc = res["clean_check"]
+    print(
+        f"clean check: P(mean<=0)={cc['prob_mean_le_zero']} (limit {cc['limit']}) "
+        f"net@stress={cc['total_net_at_stress']:.0f} passed={cc['passed']}"
+    )
+    for sym, r in res["results"].items():
+        s = r["summary"]
+        print(
+            f"{sym} [{r['stage']}] {r['label']}: trades={s['closed_trades']} net={s['net_pnl']:.0f}"
+        )
+        for k in ("failed", "insufficient"):
+            if r["gate"][k]:
+                print(f"   {k}: " + "; ".join(r["gate"][k]))
+    print(f"report={res['report_dir']}")
+    return 0
+
+
 def _freeze(args: argparse.Namespace) -> int:
     from quant_trading.backtest.runner import Research
     from quant_trading.evaluation.protocol import freeze_protocol
 
     research = Research(args.configs)
-    print(f"frozen EVALUATION_PROTOCOL {freeze_protocol(args.configs, research.ledger)}")
+    print(f"frozen EVALUATION_PROTOCOL {freeze_protocol(args.configs, research.ledger, args.name)}")
     return 0
 
 
@@ -294,6 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="validation",
         help="holdout = the single final evaluation of a frozen candidate",
     )
+    ev.add_argument("--workers", type=int, help="processes for random-entry simulations")
     ev.set_defaults(handler=_evaluate)
 
     bm = sub.add_parser(
@@ -323,10 +362,21 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["development", "validation", "holdout"],
     )
 
+    pb = sub.add_parser("pullback", help="Strategy C protocol steps after validation (D-11)")
+    pb_sub = pb.add_subparsers(dest="pullback_command", required=True, metavar="ACTION")
+    pf = pb_sub.add_parser("freeze-candidates", help="pooled gate + freeze C candidates")
+    ph = pb_sub.add_parser("holdout", help="clean check + single holdout of each candidate")
+    for x in (pf, ph):
+        x.add_argument("--name", default="validation-v3-pullback")
+        x.add_argument("--configs", default="configs")
+        x.set_defaults(handler=_pullback)
+    ph.add_argument("--workers", type=int, help="processes for random-entry simulations")
+
     fr = sub.add_parser(
         "freeze-protocol", help="record the robustness/evaluation protocol before validation"
     )
     fr.add_argument("--configs", default="configs")
+    fr.add_argument("--name", default="v1", help="protocol version label in the ledger")
     fr.set_defaults(handler=_freeze)
 
     fc = sub.add_parser(

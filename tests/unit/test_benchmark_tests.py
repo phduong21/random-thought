@@ -93,3 +93,32 @@ def test_cash_views_two_ways():
     assert r4["a_excess_vs_cash"] == pytest.approx(0.02 - (1.04**years - 1), rel=1e-3)
     # (b): 9,000 idle USDT earn ~4% for ~1 year -> ~+3.6% on 10,000 of equity
     assert r4["strategy_plus_idle_yield"] == pytest.approx(0.02 + 0.036, abs=0.002)
+
+
+def test_random_twin_of_strategy_c_keeps_regime_gap_stop_and_exits():
+    from quant_trading.evaluation.benchmark_tests import RandomEntryPullback, make_random
+
+    cfg = load_config(A4H.parent / "trend_pullback_1h.yaml", StrategyConfig)
+    s = make_random(cfg, 0.05)
+    assert isinstance(s, RandomEntryPullback)
+    r = {
+        "open": 100.0,
+        "high": 101.0,
+        "low": 99.0,
+        "close": 100.5,
+        "atr": 2.0,
+        "rsi_min_setup": 80.0,  # no oversold setup: C itself would not enter
+        "high_prev": 105.0,  # no reversal either
+        "exit_channel_low": 95.0,
+        "htf_close": 110.0,
+        "htf_ema_fast": 105.0,
+        "htf_ema_slow": 100.0,
+        RAND_COL: 0.01,
+    }
+    assert s.evaluate_entry(r).candidate
+    assert not s.evaluate_entry({**r, RAND_COL: 0.9}).candidate
+    assert not s.evaluate_entry({**r, "htf_close": 99.0}).candidate  # 4h regime still required
+    assert s.check_entry_at_open(r, 98.0).ok  # C's "open <= low" trigger rule is not applied
+    assert not s.check_entry_at_open(r, 101.6).ok  # gap rule kept
+    assert s.stop_distance(r) == 4.0
+    assert s.evaluate_exit({**r, "close": 94.0}, 3).reasons == [ReasonCode.DONCHIAN_EXIT]

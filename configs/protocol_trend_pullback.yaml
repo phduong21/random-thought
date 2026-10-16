@@ -1,0 +1,37 @@
+# PREDECLARED evaluation protocol of Strategy C trend_pullback (PROGRESS D-11). Frozen as part of
+# EVALUATION_PROTOCOL v2 before any validation run of C; never edited after results are seen.
+strategy: trend_pullback
+universe: ["BTC/USDT", "ETH/USDT", "BNB/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT", "AVAX/USDT",
+           "ADA/USDT", "NEAR/USDT", "ETC/USDT", "TRX/USDT", "DOT/USDT", "ATOM/USDT", "LINK/USDT"]
+validation_gate:                       # per coin, isolated account, validation period
+  min_closed_trades: 100
+  stress_slippage_rate: 0.002          # 20 bps per side
+  min_gross_to_cost_ratio: 2.0         # gross PnL before costs >= 2 x (fees + slippage)
+  max_block_bootstrap_prob_le_zero: 0.05
+  max_drawdown_pct: 0.15
+  max_largest_winner_profit_share: 0.5
+  net_positive_without_top_n: 3
+  min_positive_walk_forward_fraction: 0.5
+  min_usable_walk_forward_windows: 6
+  min_random_entry_percentile: 90
+pooled_validation:                     # mean monthly net PnL across the universe
+  max_block_bootstrap_prob_le_zero: 0.10
+clean_holdout:                         # holdout untouched by any strategy (PROGRESS N-35)
+  symbols: ["ETC/USDT", "TRX/USDT", "DOT/USDT", "ATOM/USDT", "LINK/USDT"]
+  max_block_bootstrap_prob_le_zero: 0.10
+  stress_slippage_rate: 0.002          # total net of the 5 coins must stay > 0 at this cost
+holdout_gate:                          # per candidate, single use
+  min_closed_trades: 40
+  stress_slippage_rate: 0.002
+  max_drawdown_pct: 0.15
+  max_largest_winner_profit_share: 0.5
+  net_positive_without_top_n: 3
+  min_random_entry_percentile: 75
+random_entry:
+  simulations: 500
+  pilot: 100
+  max_iterations: 6
+  tolerance: 0.05
+block_bootstrap:
+  samples: 5000
+  seed: 12345

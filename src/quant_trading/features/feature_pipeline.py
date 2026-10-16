@@ -27,6 +27,7 @@ from quant_trading.config import (
     TrendBreakoutMarketParams,
     TrendBreakoutMtfParams,
     TrendBreakoutParams,
+    TrendPullbackParams,
 )
 from quant_trading.data.schema import timeframe_delta
 from quant_trading.features import indicators as ind
@@ -59,8 +60,41 @@ def _base_trend_specs(strategy: StrategyConfig) -> list[FeatureSpec]:
     return feature_specs(strategy.model_copy(update={"parameters": base}))
 
 
+def _htf_specs(strategy: StrategyConfig) -> list[FeatureSpec]:
+    p = strategy.parameters
+    r = _htf_ratio(strategy)
+    return [
+        FeatureSpec("htf_close", r, f"close of the latest completed {p.htf_timeframe} bar"),
+        FeatureSpec(
+            "htf_ema_fast",
+            p.htf_ema_fast_period * r,
+            f"{p.htf_timeframe} EMA({p.htf_ema_fast_period}) as-of decision time",
+        ),
+        FeatureSpec(
+            "htf_ema_slow",
+            p.htf_ema_slow_period * r,
+            f"{p.htf_timeframe} EMA({p.htf_ema_slow_period}) as-of decision time",
+        ),
+    ]
+
+
 def feature_specs(strategy: StrategyConfig) -> list[FeatureSpec]:
     p = strategy.parameters
+    if isinstance(p, TrendPullbackParams):
+        return [
+            FeatureSpec("atr", p.atr_period, "Wilder ATR"),
+            FeatureSpec("rsi", p.rsi_period, "Wilder RSI"),
+            FeatureSpec(
+                "rsi_min_setup",
+                p.rsi_period + p.setup_window,
+                f"min RSI over the {p.setup_window} bars before t (t excluded)",
+            ),
+            FeatureSpec("high_prev", 1, "high at t-1"),
+            FeatureSpec(
+                "exit_channel_low", p.exit_channel_lookback, "min(low) of prior bars, excl. t"
+            ),
+            *_htf_specs(strategy),
+        ]
     if isinstance(p, TrendBreakoutMarketParams):
         m = p.market_symbol
         return _base_trend_specs(strategy) + [
@@ -87,20 +121,7 @@ def feature_specs(strategy: StrategyConfig) -> list[FeatureSpec]:
                 }
             )
         )
-        r = _htf_ratio(strategy)
-        return base + [
-            FeatureSpec("htf_close", r, f"close of the latest completed {p.htf_timeframe} bar"),
-            FeatureSpec(
-                "htf_ema_fast",
-                p.htf_ema_fast_period * r,
-                f"{p.htf_timeframe} EMA({p.htf_ema_fast_period}) as-of decision time",
-            ),
-            FeatureSpec(
-                "htf_ema_slow",
-                p.htf_ema_slow_period * r,
-                f"{p.htf_timeframe} EMA({p.htf_ema_slow_period}) as-of decision time",
-            ),
-        ]
+        return base + _htf_specs(strategy)
     if isinstance(p, TrendBreakoutParams):
         return [
             FeatureSpec("ema_fast", p.ema_fast_period, "EMA(close) fast trend"),
@@ -134,7 +155,7 @@ def feature_specs(strategy: StrategyConfig) -> list[FeatureSpec]:
 def warmup_bars(strategy: StrategyConfig) -> int:
     p = strategy.parameters
     longest_ema = max(getattr(p, "ema_fast_period", 0), getattr(p, "ema_slow_period", 0))
-    if isinstance(p, TrendBreakoutMtfParams):
+    if getattr(p, "htf_timeframe", None) is not None:
         # 5 x the higher-timeframe slow EMA, expressed in decision-timeframe bars
         longest_ema = max(longest_ema, p.htf_ema_slow_period * _htf_ratio(strategy))
     if isinstance(p, TrendBreakoutMarketParams):
@@ -168,7 +189,16 @@ def _segment_ids(opens: pd.Series, segments: Sequence[tuple[pd.Timestamp, pd.Tim
 def _compute_segment(df: pd.DataFrame, strategy: StrategyConfig) -> pd.DataFrame:
     p = strategy.parameters
     out = pd.DataFrame(index=df.index)
-    if isinstance(p, TrendBreakoutParams):
+    if isinstance(p, TrendPullbackParams):
+        out["atr"] = ind.atr(df["high"], df["low"], df["close"], p.atr_period)
+        out["rsi"] = ind.rsi(df["close"], p.rsi_period)
+        # the setup window ends at t-1: bar t is the reversal bar, not part of the dip
+        out["rsi_min_setup"] = (
+            out["rsi"].shift(1).rolling(p.setup_window, min_periods=p.setup_window).min()
+        )
+        out["high_prev"] = df["high"].shift(1)
+        out["exit_channel_low"] = ind.prior_low(df["low"], p.exit_channel_lookback)
+    elif isinstance(p, TrendBreakoutParams):
         out["ema_fast"] = ind.ema(df["close"], p.ema_fast_period)
         out["ema_slow"] = ind.ema(df["close"], p.ema_slow_period)
         out["atr"] = ind.atr(df["high"], df["low"], df["close"], p.atr_period)
@@ -308,7 +338,7 @@ def compute_features(
                 or [(market_candles["open_time_utc"].min(), market_candles["open_time_utc"].max())],
             )
         )
-    if isinstance(p, TrendBreakoutMtfParams):
+    if getattr(p, "htf_timeframe", None) is not None:
         if htf_candles is None:
             raise ValueError("multi-timeframe strategy requires higher-timeframe candles")
         htf = htf_asof(

@@ -47,6 +47,20 @@ variants:
       - {max_holding_bars: 8}
       - {max_holding_bars: 18}
 
+  # Strategy C (PROGRESS D-11 addendum), added before any C run; part of protocol v2.
+  trend_pullback:
+    "1h":
+      - {rsi_oversold: 10}
+      - {rsi_oversold: 20}
+      - {setup_window: 2}
+      - {setup_window: 5}
+      - {exit_channel_lookback: 8}
+      - {exit_channel_lookback: 18}
+      - {initial_stop_atr_multiple: 1.5}
+      - {initial_stop_atr_multiple: 2.5}
+      - {max_holding_bars: 160}   # v0.2 baseline 240 (revision 1); same ratios as 48/120 vs 72
+      - {max_holding_bars: 400}
+
 # Time-horizon-normalized sensitivity (requirements 6.4.4). Same elapsed-time horizons as the
 # other timeframe's baseline. Reported as a sensitivity experiment, never as a baseline.
 horizon_normalized:
