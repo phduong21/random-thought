@@ -20,6 +20,7 @@ EXPECTED_COMMANDS = {
     "paper",
     "dashboard",
     "export-app",
+    "push",
     "signals",
     "report",
 }

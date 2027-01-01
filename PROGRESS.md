@@ -9,7 +9,7 @@
 
 - **Mục tiêu:** Xây engine Python tái lập được và kiểm toán được cho BTC/USDT và ETH/USDT (spot, long-only, swing) trên khung `1h` và `4h`. Engine tự thu thập và kiểm tra dữ liệu, tính indicator, sinh quyết định `BUY / HOLD / EXIT / NO_TRADE` có giải thích, qua risk engine độc lập, backtest có phí và slippage, đánh giá ngoài mẫu và walk-forward, rồi chạy paper trading. Mục tiêu là có **bằng chứng** chiến lược có edge hay không. Nhãn `REJECTED` hoặc `INSUFFICIENT_EVIDENCE` là kết quả hợp lệ.
 - **Giai đoạn hiện tại:** V1 đã nghiệm thu (Definition of Done có bằng chứng trong README). Chỉ còn giai đoạn **quan sát paper trading** (Giai đoạn 9).
-- **Tiến độ:** **152 / 158 task** đã xác minh hoàn thành, **≈ 95%**.
+- **Tiến độ:** **153 / 160 task** đã xác minh hoàn thành, **≈ 95%**.
 - **Task tiếp theo:** **P9.9** — Paper chạy 24/7 trên Railway (Singapore) từ 2026-10-16, tại https://paper-production-12bf.up.railway.app. Cần quan sát 4–8 tuần, đến khoảng 2026-11-13 → 2026-12-11, rồi làm review P9.10.
 - **Danh mục nến ngày (GĐ 15–19, 2026-10-20):** TSMOM + XSMOM gộp risk parity trên top 10 coin thanh khoản, cân lại hằng tuần. **Validation `REJECTED`**: qua DSR, Sharpe hơn giỏ đều, DD thấp hơn hẳn và hơn danh mục ngẫu nhiên; nhưng trượt PBO 0,32, bootstrap 0,28 và tháng tăng. Pseudo-OOS: −5,4% (giỏ đều −49%, BTC −20%). Đang chạy paper dạng **quan sát** (D-12).
 - **Strategy C 1h (GĐ 14):** `REJECTED` ở validation, cổng gộp P(≤ 0) = 0,99; không có tài khoản paper.
@@ -266,14 +266,16 @@ Thiết kế và gate ở D-12 (ghi trước code).
 - [x] **P19.2** Dashboard tab "Danh mục". → Test và xem trên trình duyệt. *(Desktop và mobile 375px, không cuộn ngang)*
 - [x] **P19.3** Deploy. → Deploy SUCCESS. *(Railway `5e3fc38c` SUCCESS; live: `/healthz` 200, 14 tài khoản, cycle OK, không có alert, account danh mục `…a77d587f3b65` có mặt. Code chưa commit.)*
 
-### Giai đoạn 20 — App iPhone và chứng khoán VN (6/8)
+### Giai đoạn 20 — App iPhone và chứng khoán VN (7/10)
 Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN, làm giao diện trước.
 - [x] **P20.1** Giao diện app tại `/app` (3 mục: Hôm nay, Danh mục, Tài khoản; nút chuyển Crypto / Cổ phiếu VN), manifest, icon, service worker, API rút gọn `/app.json`. Chỉ đọc, không có nút đặt lệnh. → Test; xem trên trình duyệt ở 375px, sáng và tối. *(Gói dữ liệu 829 KB → 31 KB sau nén.)*
 - [x] **P20.2** Chạy không cần server: GitHub Actions chạy `export-app` mỗi 4 giờ, đăng dữ liệu và trang tĩnh lên GitHub Pages (thay Railway). → Lần chạy thật thành công. *(2027-01-01: run `53130939324` thành công trong 1 phút 49 giây; `https://phduong21.github.io/random-thought/app.json` trả 200. GitHub tự tắt lịch nếu repo không có hoạt động trong 60 ngày.)*
 - [x] **P20.7** Nghiên cứu thuật toán cổ phiếu VN (D-14, D-15). → Report thật. *(Cả hai `REJECTED`; số liệu ở C.)*
 - [x] **P20.8** Paper `vn_blend` trong app: danh mục, việc của phiên tới, xếp hạng 15 mã kèm lý do. → Test: quyết định cũ không đổi khi dữ liệu bị sửa; mất state thì dựng lại giống hệt; thiếu một mã thì hoãn cả lượt. Xem trên giả lập.
+- [x] **P20.9** Tín hiệu hành động: vùng mua, cắt lỗ, số lượng, hạn; thẻ "Việc cần làm"; "Sổ của tôi"; thông báo trong app. → Test; chạy trọn luồng trên giả lập (nhận thông báo → ghi đã mua → theo dõi). *(D-16)*
+- [ ] **P20.10** Lịch tự chạy của GitHub hoạt động đều. → Có các lần chạy `schedule` thành công liên tiếp. *(Đến 15:19 UTC ngày 2027-01-01 chưa có lần nào chạy theo lịch, chỉ có chạy do push.)*
 - [ ] **P20.5** App iOS thật tên **Mướp** (SwiftUI, `ios/`, mã `com.duongpham.muop`), đọc `app.json` từ Pages, không có nút đặt lệnh. → Cài và mở được trên iPhone thật. *(Đã lên TestFlight 2027-01-01, nhóm nội bộ "Chu meo" chỉ có tài khoản của bạn; bản TestFlight hết hạn sau 90 ngày. Chờ bạn mở trên máy thật.)*
-- [ ] **P20.3** Thông báo đẩy khi có tín hiệu của ứng viên hoặc đến kỳ cân lại. → Nhận được trên iPhone thật.
+- [ ] **P20.3** Thông báo đẩy khi có tín hiệu. → Nhận được trên iPhone thật. *(Đã viết phần gửi qua APNs và test chữ ký; chờ bạn tạo khóa và nhập vào GitHub Secrets.)*
 - [x] **P20.4** Chứng khoán VN khung ngày: nguồn dữ liệu, luật khớp lệnh, khai báo trước chiến lược rồi mới kiểm định. → D-13 và report thật. *(`REJECTED` ngay ở development; validation và holdout 2020–2026 **chưa mở**. Số liệu ở C.)*
 - [x] **P20.6** Phân tích thị trường HOSE hằng ngày trong app (chỉ mô tả, không phải tín hiệu). → Test; chạy thật với dữ liệu 2026-12-31; xem trên giả lập.
 
@@ -758,6 +760,16 @@ Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN
   - **Ngưỡng bootstrap 0,20 là lỏng**, vì 3,5 năm quá ngắn để đạt mức chặt hơn. Do đó qua được cũng chỉ là `PAPER_CANDIDATE`, không phải đã chứng minh có lãi.
   - **Đã thấy trước:** VNINDEX 12 tháng gần nhất và vài mã mạnh/yếu cuối 2026 (màn hình app).
   - **Trượt thì** ghi `REJECTED`. Khi đó không còn dữ liệu VN sạch nào; mọi ý tưởng sau chỉ kiểm được bằng paper.
+
+- **D-16 (2027-01-01, bạn quyết định dùng một khoản tiền nhỏ của mình để tự đặt lệnh theo tín hiệu):**
+  - **Ai làm gì:** hệ thống chỉ báo tín hiệu. Bạn tự đặt lệnh trên sàn. Vẫn không có API key giao dịch và không có đường nào để hệ thống đặt lệnh.
+  - **Nguồn tín hiệu:** BTC+ETH 4h (tài khoản ứng viên) và cổ phiếu VN `vn_blend`. Các coin quan sát và danh mục crypto top 10 (`REJECTED`) **không** báo, trừ `vn_blend` do bạn chọn theo dõi; app ghi rõ nó đã trượt kiểm định.
+  - **Nhãn bằng chứng không đổi.** Việc dùng tiền thật không làm thuật toán đáng tin hơn.
+  - **Mỗi tín hiệu mua gồm:** vùng giá còn đáng mua, cắt lỗ, tỷ lệ vốn, hạn chót. Crypto: vùng mua = [mức phá đỉnh, close + 0,5·ATR], đúng luật đã kiểm định; cắt lỗ = giá mua − 2·ATR.
+  - **Không đặt giá chốt lời cố định**, vì đã đo là có hại. Lãi trung bình mỗi lệnh (tính theo số lần rủi ro) của A 4h ở validation: 0,52 theo luật gốc; −0,04 nếu chốt ở 2R; 0,26 nếu chốt ở 5R. Development và holdout cũng cùng chiều. Với cổ phiếu VN, mọi mức chốt từ 10% đến 50% đều giảm lãi (13,8%/năm → 9,8–12,5%). Thay vào đó app hiện mức bán dời theo giá (BTC/ETH) hoặc báo khi mã rớt khỏi top 15 (VN).
+  - **Cắt lỗ −15% cho cổ phiếu VN** (thêm trước quyết định đầu tiên của tài khoản paper): tính theo giá đóng cửa, bán phiên sau, không mua lại trong 20 phiên. Đo trên 2014–2026: mất khoảng 0,6%/năm, tháng tệ nhất từ −20% còn −16%. Đây là giới hạn rủi ro, không phải nguồn lãi. Dữ liệu này đã dùng hết nên con số chỉ để tham khảo.
+  - **Thông báo:** GitHub Actions đẩy qua Apple (APNs), khóa nằm trong GitHub Secrets do bạn tự nhập. Khi chưa cài, app tự kiểm tra nền theo lịch của iOS nên có thể trễ nhiều giờ.
+  - **Sổ của tôi:** giá mua, số lượng, vốn chỉ lưu trên iPhone.
 
 ### Ghi chú kỹ thuật
 - **N-01:** Code dựng ngay tại gốc repo (`src/quant_trading`, `configs/`, `tests/`), không có thư mục con `quant-trading/`.

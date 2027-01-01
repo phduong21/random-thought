@@ -10,6 +10,7 @@ The same files work behind the dashboard server (page at ``/app``) and as a stat
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -95,7 +96,12 @@ def assets(page: str = "app") -> dict[str, tuple[bytes, str]]:
     }
 
 
-def export_site(state: dict[str, Any], out: Path, vn: dict[str, Any] | None = None) -> None:
+def export_site(
+    state: dict[str, Any],
+    out: Path,
+    vn: dict[str, Any] | None = None,
+    alerts: list[dict[str, Any]] | None = None,
+) -> None:
     """Write the app as a static site: no server needed, the data is a file next to the page."""
     out.mkdir(parents=True, exist_ok=True)
     for path, (body, _) in assets(page="./").items():
@@ -104,7 +110,8 @@ def export_site(state: dict[str, Any], out: Path, vn: dict[str, Any] | None = No
             (out / "index.html").write_text(html, encoding="utf-8")
         else:
             (out / path.lstrip("/")).write_bytes(body)
-    data = app_state(state)
+    data = {**app_state(state), "alerts": alerts or []}
+    data["push"] = os.environ.get("PUSH_READY") == "true"  # else the app notifies by itself
     if vn is not None:
         data["vn"] = {k: v for k, v in vn.items() if k != "tracked"}
     (out / "app.json").write_text(json.dumps(data, default=str), encoding="utf-8")

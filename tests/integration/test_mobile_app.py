@@ -33,7 +33,7 @@ def test_static_site_is_complete_and_has_no_server_links(tmp_path):
     assert json.loads((out / "manifest.webmanifest").read_text())["start_url"] == "./"
     assert "__PAGE__" not in (out / "sw.js").read_text()
     assert json.loads((out / "app.json").read_text()) == json.loads(
-        json.dumps(app_state(state), default=str)
+        json.dumps({**app_state(state), "alerts": [], "push": False}, default=str)
     )
 
 

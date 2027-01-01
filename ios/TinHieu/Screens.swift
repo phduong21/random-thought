@@ -28,6 +28,7 @@ struct TodayView: View {
     @Environment(Store.self) private var store
     @Binding var tab: Tab
     @Binding var chosen: String
+    @Environment(Ledger.self) private var ledger
     @State private var showObserved = false
 
     static let words = ["BUY": "Mua", "SELL": "Bán", "HOLD": "Giữ", "WAIT": "Đứng ngoài", "BLOCKED": "Tạm nghỉ",
@@ -49,9 +50,10 @@ struct TodayView: View {
         }
         VStack(spacing: 12) {
             Notice()
+            TodoSection(vn: false)
             if let a = candidates.first {
                 HStack(spacing: 12) {
-                    figure("Vốn ảo", Fmt.money(a.equity), "\(Fmt.pct(a.returnPct)) từ \(a.paperStartUtc?.dayText ?? "–")")
+                    figure("Thuật toán", Fmt.pct(a.returnPct), "từ \(a.paperStartUtc?.dayText ?? "–")")
                     figure("Nếu chỉ mua và giữ", Fmt.pct(a.benchmarkReturnPct), "cùng thời gian")
                 }.padding(.top, 16)
             }
@@ -83,6 +85,12 @@ struct TodayView: View {
     }
 
     private func verdict(_ states: [SymbolState]) -> (String, Cat.Mood) {
+        let todo = ledger.todo(store.data?.alerts ?? [], vn: false)
+        if !todo.isEmpty {
+            let names = { (buy: Bool) in todo.filter { $0.isBuy == buy }.map(\.symbol).joined(separator: ", ") }
+            let parts = [names(false).isEmpty ? nil : "Cần bán \(names(false))", names(true).isEmpty ? nil : "Có điểm mua \(names(true))"]
+            return (parts.compactMap { $0 }.joined(separator: ". "), .alert)
+        }
         let live = states.filter { !$0.isOld }, act = live.filter { ["BUY", "SELL"].contains($0.advice.kind) }
         let held = states.filter { $0.position != nil }
         if live.isEmpty { return ("Mèo chưa có tin mới", .lost) }
@@ -258,7 +266,7 @@ struct AccountView: View {
                         .padding(.horizontal, 20).frame(minHeight: 50).background(.black.opacity(0.18), in: .capsule)
                 }
                 Title("\(Fmt.money(a.equity)) USDT").monospacedDigit().padding(.top, 8)
-                Text("Tiền ảo · \(Fmt.pct(a.returnPct, 2)) từ \(a.paperStartUtc?.dayText ?? "–")")
+                Text("Tài khoản mẫu · \(Fmt.pct(a.returnPct, 2)) từ \(a.paperStartUtc?.dayText ?? "–")")
                 chart(a).frame(height: 190).padding(.top, 8).padding(.bottom, 24)
             }
             VStack(spacing: 12) {
@@ -337,7 +345,7 @@ struct AccountView: View {
 
     @ViewBuilder private func history(_ a: Account) -> some View {
         let lines = self.lines(a)
-        Heading(title: "Lệnh ảo gần đây", note: lines.isEmpty ? "Chưa có lệnh nào" : "Mới nhất ở trên")
+        Heading(title: "Lệnh gần đây của thuật toán", note: lines.isEmpty ? "Chưa có lệnh nào" : "Mới nhất ở trên")
         if !lines.isEmpty {
             VStack(spacing: 12) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, l in

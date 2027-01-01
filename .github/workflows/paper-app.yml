@@ -1,11 +1,15 @@
 # Runs the PAPER simulation on a schedule and publishes the phone app to GitHub Pages.
-# Public market data only: no API key, no secret, nothing here can place an order.
+# Public market data only: nothing here can place an order. The only secrets are the ones that
+# let Apple deliver notifications to the phone.
 name: Paper app
 
 on:
   schedule:
-    # 4h candles close at 00, 04, ... UTC; the second run catches a skipped or failed first one
-    - cron: "7,37 */4 * * *"
+    # 4h candles close at 00, 04, ... UTC. GitHub delays or skips scheduled runs, so several are
+    # asked for; a run without a new candle changes nothing and sends nothing.
+    - cron: "3,13,28,48 */4 * * *"
+    # HOSE data is final at 16:00 in Vietnam (09:00 UTC)
+    - cron: "10,40 9 * * 1-5"
   workflow_dispatch:
   push:
     branches: [main]
@@ -40,10 +44,21 @@ jobs:
             state
           key: paper-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: paper-
-      - run: uv sync --locked --no-dev
+      - run: uv sync --locked --no-dev --extra push
       - run: uv run --no-sync quant-trading export-app --out site
+        env:
+          PUSH_READY: ${{ secrets.APNS_KEY != '' && secrets.APNS_DEVICES != '' }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v5
+      # After the deployment, so the app finds the numbers the notification talks about.
+      - name: Notify the phone
+        continue-on-error: true
+        env:
+          APNS_KEY: ${{ secrets.APNS_KEY }}
+          APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+          APNS_TEAM_ID: JXAPHH6DS4
+          APNS_DEVICES: ${{ secrets.APNS_DEVICES }}
+        run: uv run --no-sync quant-trading push

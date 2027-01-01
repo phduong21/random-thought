@@ -316,6 +316,7 @@ def _dashboard(args: argparse.Namespace) -> int:
 
 
 def _export_app(args: argparse.Namespace) -> int:
+    from quant_trading.paper.alerts import build_alerts
     from quant_trading.paper.dashboard import build_state
     from quant_trading.paper.mobile import export_site
     from quant_trading.paper.simulator import PaperTrader
@@ -333,8 +334,21 @@ def _export_app(args: argparse.Namespace) -> int:
         return 1
     vn = load_or_build(Path(trader.cfg.state_dir) / "vn_market.json", trader.clock())
     print(f"vn market: {vn['asof'] if vn else 'unavailable'}")
-    export_site(build_state(trader), Path(args.out), vn)
+    alerts = build_alerts(trader, vn)
+    export_site(build_state(trader), Path(args.out), vn, alerts)
     print(f"cycle status={res.status}; app written to {args.out}")
+    return 0
+
+
+def _push(args: argparse.Namespace) -> int:
+    import json
+    from datetime import UTC, datetime
+
+    from quant_trading.paper.push import send
+
+    alerts = json.loads((Path(args.site) / "app.json").read_text())["alerts"]
+    for line in send(alerts, Path(args.ledger), os.environ, datetime.now(UTC)):
+        print(line)
     return 0
 
 
@@ -531,6 +545,11 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument("--configs", default="configs")
     exp.add_argument("--out", default="site")
     exp.set_defaults(handler=_export_app)
+
+    psh = sub.add_parser("push", help="send new alerts of an exported app to the iPhone")
+    psh.add_argument("--site", default="site")
+    psh.add_argument("--ledger", default="state/pushed.json", help="ids already sent")
+    psh.set_defaults(handler=_push)
 
     sig = sub.add_parser("signals", help="print persisted paper decisions")
     sig.add_argument("--latest", action="store_true", default=True)

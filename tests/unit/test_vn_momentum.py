@@ -146,3 +146,20 @@ def test_split_does_not_change_the_result(make):
 
     after = run(make(change=split), lambda t: {0: 0.15})
     assert after.equity[-1] == pytest.approx(base.equity[-1], rel=0.01)
+
+
+def test_stop_loss_sells_after_settlement_and_bans_the_stock(make):
+    def fall(frames):
+        df = frames["S00"]
+        cols = ["open", "close", "adj_open", "adj_close", "ceiling", "floor_price"]
+        df.loc[330:, cols] *= 0.8  # one bad night: -20%
+
+    sig = make(change=fall)
+    ex = {**CFG["execution"], "stop_loss": 0.15, "stop_cooldown_days": 20, "max_retry_days": 4}
+    weeks = np.arange(301, 700, 5)
+    res = simulate(sig, lambda t: {0: 0.5}, DATES[300], DATES[-1], ex, decide_on=weeks)
+    assert res.stopped == [(330, 0)]
+    sold = [o for o in res.orders if o["side"] == "SELL"]
+    assert sold[0]["date"] == DATES[331]
+    again = [o["date"] for o in res.orders if o["side"] == "BUY" and o["date"] > DATES[331]]
+    assert min(again) > DATES[350]  # not bought back during the cool-down

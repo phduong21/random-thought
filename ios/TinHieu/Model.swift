@@ -6,6 +6,8 @@ struct Snapshot: Codable {
     var lastCycle: Cycle?
     var accounts: [Account]
     var vn: VnMarket?
+    var alerts: [Signal]?
+    var push: Bool?
 
     struct Cycle: Codable { var status: String }
 }
@@ -54,9 +56,10 @@ struct VnPaper: Codable {
     var ranking: [Pick]
     var universe: Int
     var result: VnMarket.Research
+    var closes: [String: Double]?
 
     enum CodingKeys: String, CodingKey {
-        case start, equity, cashShare, indexReturn, weakMarket, nextReview, review, holdings, orders, ranking, universe, result
+        case start, equity, cashShare, indexReturn, weakMarket, nextReview, review, holdings, orders, ranking, universe, result, closes
         case returnSinceStart = "return"
     }
     struct Review: Codable { var date: String; var filled: Bool; var moves: [Move] }
@@ -96,7 +99,7 @@ struct Account: Codable, Identifiable, Hashable {
     var btcReturnPct: Double?
     var curve: [Point]
     var symbolsState: [SymbolState]
-    var trades: [Trade]?
+    var trades: [ModelTrade]?
     var orders: [Order]?
     var holdings: [Holding]?
     var lastRebalance: Rebalance?
@@ -115,6 +118,7 @@ struct SymbolState: Codable, Identifiable, Hashable {
     var outdated: Bool
     var position: Position?
     var advice: Advice
+    var exitLevel: Double?
     var id: String { symbol }
 
     /// A signal is out of date once the candle after it should have been processed.
@@ -138,7 +142,7 @@ struct Advice: Codable, Hashable {
 
 struct Condition: Codable, Hashable { var label: String; var ok: Bool }
 
-struct Trade: Codable, Hashable {
+struct ModelTrade: Codable, Hashable {
     var t, symbol, side, status, text: String
     var price, notional, pnl: Double?
 }

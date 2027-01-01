@@ -19,11 +19,16 @@ from quant_trading.strategies.vn_momentum import VnPanel, build_panel, simulate,
 
 START = pd.Timestamp("2026-12-31")  # the first decision is the first session after this day
 HISTORY_START = "2025-06-01"  # at least 260 sessions before the start
+# A risk limit, not a source of profit: on 2014-2026 it cost about 0.5% a year and cut the worst
+# month from -20% to -16%. Chosen for real-money use (PROGRESS D-16), before the first decision.
+STOP_LOSS = 0.15
+RISK = {"stop_loss": STOP_LOSS, "stop_cooldown_days": 20}
+EVENTS = 12
 RESULT = {
     "label": "REJECTED",
     "text": (
         "Kiểm trên 7/2023–12/2026: lãi 18,9%, hơn 99% danh mục chọn mã ngẫu nhiên, nhưng thua "
-        "VNINDEX (51% kể cả cổ tức). Chỉ chạy thử bằng tiền ảo để theo dõi tiếp."
+        "VNINDEX (51% kể cả cổ tức). Nghĩa là mua quỹ theo chỉ số đã có lợi hơn trong giai đoạn đó."
     ),
 }
 
@@ -59,7 +64,7 @@ def run(
     """Replay the account; new decisions are added to ``log`` (date -> chosen codes)."""
     with open(config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
-    ex, rules = cfg["execution"], cfg["signals"]
+    ex, rules = {**cfg["execution"], **RISK}, cfg["signals"]
     p: VnPanel = build_panel(Frames(frames), sorted(frames), index[index.index >= HISTORY_START])
     sig = BlendSignals(p, cfg["universe"], rules, fundamentals)
     where = {c: i for i, c in enumerate(p.codes)}
@@ -87,18 +92,36 @@ def run(
     def label(i: int) -> dict[str, str]:
         return {"code": p.codes[i], "name": names.get(p.codes[i], p.codes[i])}
 
-    review = None
-    if res.decisions:
-        d = res.decisions[-1]
+    def move(t: int, i: int, old: float, new: float) -> dict[str, Any]:
+        close = float(p.close[t][i])
+        return {**label(i), "before": old, "target": new, "close": close}
+
+    def moves_of(d: dict[str, Any]) -> list[dict[str, Any]]:
         moves = []
         for i in sorted(set(d["target"]) | set(d["before"])):
             new, old = d["target"].get(i, 0.0), d["before"].get(i, 0.0)
             if (new == 0 and old > 0) or abs(new - old) >= ex["rebalance_buffer"]:
-                moves.append({**label(i), "before": old, "target": new})
+                moves.append(move(d["t"], i, old, new))
+        return sorted(moves, key=lambda m: m["target"] - m["before"])
+
+    stopped = {(t, i) for t, i in res.stopped}
+    events = [
+        {"date": str(p.dates[t].date()), "kind": "STOP", "moves": [move(t, i, 1.0, 0.0)]}
+        for t, i in res.stopped
+    ]
+    for d in res.decisions:
+        rest = [m for m in moves_of(d) if (d["t"], where[m["code"]]) not in stopped]
+        if rest:
+            events.append({"date": str(d["date"].date()), "kind": "REVIEW", "moves": rest})
+    events = sorted(events, key=lambda e: e["date"])[-EVENTS:]
+
+    review = None
+    if res.decisions:
+        d = res.decisions[-1]
         review = {
             "date": str(d["date"].date()),
             "filled": bool(d["t"] < last),
-            "moves": sorted(moves, key=lambda m: m["target"] - m["before"]),
+            "moves": moves_of(d),
         }
     idx = sig.eligible(last)
     parts = sig.parts(last, idx)
@@ -124,6 +147,9 @@ def run(
     ]
     return {
         "result": RESULT,
+        "stop_loss": STOP_LOSS,
+        "events": events,
+        "closes": {c: float(p.close[last][i]) for c, i in where.items() if p.value[last][i] > 0},
         "start": str(START.date()),
         "initial": initial,
         "equity": equity,

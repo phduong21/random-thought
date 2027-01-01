@@ -25,7 +25,7 @@ from quant_trading.logging_utils import get_logger, log_event
 from quant_trading.paper import vn_paper
 
 log = get_logger("paper.vn_market")
-VERSION = 2
+VERSION = 3
 MIN_VALUE_TODAY = 1e9  # a stock averaging 10 bn VND a day practically never trades below this
 TOP_N = 50
 

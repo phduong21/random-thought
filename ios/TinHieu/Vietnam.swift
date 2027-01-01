@@ -26,6 +26,7 @@ struct VietnamView: View {
         VStack(spacing: 12) {
             Notice()
             if vn.isOld { NoteBox { Text("Số liệu này đã cũ hơn 5 ngày.") } }
+            TodoSection(vn: true)
             if let paper = vn.paper { PaperCard(paper: paper, open: open) }
             Heading(title: "Sức khỏe thị trường", note: "\(vn.breadth.stocks) mã giao dịch nhiều nhất trên HOSE")
             health(vn)
@@ -131,7 +132,7 @@ struct PaperCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).fontWeight(.heavy)
-                    Text("Tiền ảo, chỉ quan sát · xem lại \(paper.nextReview.vnDay)").font(.footnote)
+                    Text("Thuật toán xem lại \(paper.nextReview.vnDay)").font(.footnote)
                 }
                 Spacer()
                 Text(Fmt.pct(paper.returnSinceStart)).fontWeight(.heavy).monospacedDigit()
@@ -161,7 +162,7 @@ struct VnPicksView: View {
         }
         VStack(spacing: 12) {
             Notice()
-            NoteBox { Text("\(Text("Chỉ quan sát, đã trượt lần kiểm cuối.").bold()) \(p.result.text)") }
+            NoteBox { Text("\(Text("Nên biết: thuật toán này đã trượt lần kiểm cuối.").bold()) \(p.result.text)") }
             if let review = p.review, !review.moves.isEmpty { moves(review) }
             if !p.holdings.isEmpty { holdings(p.holdings) }
             Heading(title: p.holdings.isEmpty ? "Nếu chọn hôm nay" : "Xếp hạng hiện tại",
@@ -173,7 +174,7 @@ struct VnPicksView: View {
                 Divider().overlay(Color.line)
                 result("VNINDEX", p.indexReturn)
                 Divider().overlay(Color.line)
-                LabeledContent("Vốn ảo") { Text("\(Fmt.money(p.equity / 1e6)) triệu").fontWeight(.heavy).foregroundStyle(Color.ink) }
+                LabeledContent("Tài khoản mẫu 200 triệu, nay còn") { Text("\(Fmt.money(p.equity / 1e6)) triệu").fontWeight(.heavy).foregroundStyle(Color.ink) }
             }.monospacedDigit().card()
         }.padding(.horizontal, 20)
     }

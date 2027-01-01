@@ -160,6 +160,7 @@ class VnResult:
     traded: float = 0.0
     dropped: int = 0
     written_off: int = 0
+    stopped: list[tuple[int, int]] = field(default_factory=list)
 
 
 def simulate(
@@ -186,6 +187,10 @@ def simulate(
     mark: dict[int, float] = {}
     sells: dict[int, float] = {}
     buys: dict[int, float] = {}
+    paid: dict[int, float] = {}  # average adjusted purchase price, VND
+    bought: dict[int, int] = {}  # day number of the last purchase
+    best: dict[int, float] = {}  # highest adjusted close since the purchase
+    banned: dict[int, int] = {}  # first day a stopped-out stock may be bought again
     decided = -1
     res = VnResult(p.dates[days], np.zeros(len(days)), np.zeros(len(days)), held)
 
@@ -225,6 +230,8 @@ def simulate(
                 held[i] -= q
                 if held[i] <= 1e-9:
                     held.pop(i)
+                    paid.pop(i, None)
+                    best.pop(i, None)
                 log(t, i, "SELL", o * (1 - rate), vnd, vnd * rate + fee)
             sells.pop(i)
         if buys and not unsettled and not sells:
@@ -240,7 +247,11 @@ def simulate(
                 pay = vnd * (1 + rate) * (1 + ex["fee_rate"])
                 if lots > 0 and pay <= cash:
                     cash -= pay
-                    held[i] = held.get(i, 0.0) + vnd / (p.adj_open[t][i] * unit)
+                    q = vnd / (p.adj_open[t][i] * unit)
+                    cost = paid.get(i, 0.0) * held.get(i, 0.0) + vnd
+                    held[i] = held.get(i, 0.0) + q
+                    paid[i], bought[i] = cost / held[i], t
+                    best[i] = max(best.get(i, 0.0), p.adj_open[t][i] * unit)
                     log(t, i, "BUY", o * (1 + rate), vnd, pay - vnd)
                 buys.pop(i)
         if t - decided >= ex["max_retry_days"]:
@@ -254,8 +265,24 @@ def simulate(
         pending = sum(x for _, x in unsettled)
         equity = cash + pending + sum(q * mark[i] for i, q in held.items())
         res.equity[n], res.cash[n] = equity, cash + pending
+        for i in held:
+            best[i] = max(best.get(i, 0.0), mark[i])
+            # shares bought on day T can be sold from the open of T+3 (they arrive at T+2.5)
+            if t + 1 - bought.get(i, t) < 3 or i in sells:
+                continue
+            stop, lock, trail = ex.get("stop_loss"), ex.get("take_profit"), ex.get("trailing_stop")
+            if (
+                (stop and mark[i] <= paid[i] * (1 - stop))
+                or (lock and mark[i] >= paid[i] * (1 + lock))
+                or (trail and mark[i] <= best[i] * (1 - trail))
+            ):
+                sells[i] = held[i]
+                buys.pop(i, None)
+                decided = max(decided, t)
+                res.stopped.append((t, i))
+                banned[i] = t + ex.get("stop_cooldown_days", 0) + 1
         if t in decide and (decide_last or t != days[-1]):
-            target = weight_fn(t)
+            target = {i: w for i, w in weight_fn(t).items() if banned.get(i, 0) <= t}
             now = {i: q * mark[i] / equity for i, q in held.items()}
             sells, buys, decided = {}, {}, t
             for i in sorted(set(target) | set(now)):

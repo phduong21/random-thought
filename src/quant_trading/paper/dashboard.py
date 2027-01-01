@@ -469,6 +469,13 @@ def _benchmark(
     return [None if pd.isna(v) else float(v) for v in mean]
 
 
+def _exit_level(decision: dict[str, Any] | None) -> float | None:
+    """A 4h close below this ends a trend trade: the exit channel or the slow EMA."""
+    f = (decision or {}).get("features") or {}
+    levels = [x for x in (f.get("exit_channel_low"), f.get("ema_slow")) if x is not None]
+    return max(levels) if levels else None
+
+
 def build_state(trader: Any) -> dict[str, Any]:
     db = trader.db
     now = pd.Timestamp(trader.clock())
@@ -565,6 +572,7 @@ def build_state(trader: Any) -> dict[str, Any]:
                         valid_until is not None and now > valid_until + OUTDATED_AFTER
                     ),
                     "position": pos,
+                    "exit_level": _exit_level(d),
                     "advice": advise(d, pos, params=params, equity=equity, strategy=sc.name),
                 }
             )
