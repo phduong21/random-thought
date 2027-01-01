@@ -1,0 +1,56 @@
+# PREDECLARED monthly momentum portfolio on HOSE stocks (PROGRESS D-13). Written and frozen in
+# the ledger before any strategy code or run. Long/flat, no leverage, paper only.
+name: vn_momentum
+version: 0.1.0
+universe:                      # point in time, at each decision close
+  board: HOSE                  # the board the stock traded on that day
+  min_history_days: 260        # trading days stored up to the decision
+  value_window_days: 60
+  min_value_vnd: 20000000000   # mean daily traded value of at least 20 bn VND
+  min_price: 5.0               # thousand VND, as traded
+  top_n: 50                    # by mean traded value
+signals:
+  momentum_days: 126
+  skip_days: 5
+  holdings: 10                 # best positive momentum; empty slots stay in cash
+  regime_sma_days: 200         # only invest while VNINDEX closes above its average
+  vol_window_days: 60          # inverse-volatility weights
+  max_weight: 0.15
+grid:                          # 3 x 3 x 2 = 18, used only for PBO and DSR
+  momentum_days: [63, 126, 252]
+  holdings: [5, 10, 15]
+  regime_sma_days: [100, 200]
+execution:
+  rebalance: first trading day of each month (decide at its close)
+  initial_vnd: 200000000
+  lot: 100
+  fee_rate: 0.0015             # each side; placeholder, not a verified account fee
+  sell_tax: 0.001
+  base_slippage: 0.001
+  impact_coefficient: 0.01     # slippage = base + coef * sqrt(order / mean daily value)
+  max_slippage: 0.01
+  stress_multiplier: 2.0
+  settle_days: 2               # buys use only cash that has settled
+  max_retry_days: 10           # an order blocked by the price limit is retried, then dropped
+  rebalance_buffer: 0.02
+splits:                        # (start, end]
+  development: ["2014-06-30", "2019-12-31"]
+  validation: ["2019-12-31", "2023-06-30"]
+  holdout: ["2023-06-30", "2026-12-31"]
+gates:                         # validation, baseline, base costs
+  min_dsr: 0.95
+  max_pbo: 0.20
+  pbo_blocks: 16
+  max_bootstrap_prob_sharpe_not_better: 0.10
+  bootstrap_samples: 5000
+  bootstrap_seed: 20270101
+  max_dd_ratio_to_equal_weight: 0.80
+  max_drawdown: 0.35
+  max_cost_share_of_gross: 0.25
+  min_random_percentile: 90.0
+  random_portfolios: 1000
+  min_rebalances: 36
+holdout_gates:                 # single use, only after passing validation
+  min_return: 0.0
+  beat_equal_weight_sharpe: true
+  max_drawdown: 0.35

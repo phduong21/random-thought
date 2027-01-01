@@ -9,7 +9,7 @@
 
 - **Mục tiêu:** Xây engine Python tái lập được và kiểm toán được cho BTC/USDT và ETH/USDT (spot, long-only, swing) trên khung `1h` và `4h`. Engine tự thu thập và kiểm tra dữ liệu, tính indicator, sinh quyết định `BUY / HOLD / EXIT / NO_TRADE` có giải thích, qua risk engine độc lập, backtest có phí và slippage, đánh giá ngoài mẫu và walk-forward, rồi chạy paper trading. Mục tiêu là có **bằng chứng** chiến lược có edge hay không. Nhãn `REJECTED` hoặc `INSUFFICIENT_EVIDENCE` là kết quả hợp lệ.
 - **Giai đoạn hiện tại:** V1 đã nghiệm thu (Definition of Done có bằng chứng trong README). Chỉ còn giai đoạn **quan sát paper trading** (Giai đoạn 9).
-- **Tiến độ:** **147 / 154 task** đã xác minh hoàn thành, **≈ 95%**.
+- **Tiến độ:** **150 / 156 task** đã xác minh hoàn thành, **≈ 95%**.
 - **Task tiếp theo:** **P9.9** — Paper chạy 24/7 trên Railway (Singapore) từ 2026-10-16, tại https://paper-production-12bf.up.railway.app. Cần quan sát 4–8 tuần, đến khoảng 2026-11-13 → 2026-12-11, rồi làm review P9.10.
 - **Danh mục nến ngày (GĐ 15–19, 2026-10-20):** TSMOM + XSMOM gộp risk parity trên top 10 coin thanh khoản, cân lại hằng tuần. **Validation `REJECTED`**: qua DSR, Sharpe hơn giỏ đều, DD thấp hơn hẳn và hơn danh mục ngẫu nhiên; nhưng trượt PBO 0,32, bootstrap 0,28 và tháng tăng. Pseudo-OOS: −5,4% (giỏ đều −49%, BTC −20%). Đang chạy paper dạng **quan sát** (D-12).
 - **Strategy C 1h (GĐ 14):** `REJECTED` ở validation, cổng gộp P(≤ 0) = 0,99; không có tài khoản paper.
@@ -266,12 +266,14 @@ Thiết kế và gate ở D-12 (ghi trước code).
 - [x] **P19.2** Dashboard tab "Danh mục". → Test và xem trên trình duyệt. *(Desktop và mobile 375px, không cuộn ngang)*
 - [x] **P19.3** Deploy. → Deploy SUCCESS. *(Railway `5e3fc38c` SUCCESS; live: `/healthz` 200, 14 tài khoản, cycle OK, không có alert, account danh mục `…a77d587f3b65` có mặt. Code chưa commit.)*
 
-### Giai đoạn 20 — App iPhone (PWA) và chứng khoán VN (1/4)
+### Giai đoạn 20 — App iPhone và chứng khoán VN (4/6)
 Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN, làm giao diện trước.
 - [x] **P20.1** Giao diện app tại `/app` (3 mục: Hôm nay, Danh mục, Tài khoản; nút chuyển Crypto / Cổ phiếu VN), manifest, icon, service worker, API rút gọn `/app.json`. Chỉ đọc, không có nút đặt lệnh. → Test; xem trên trình duyệt ở 375px, sáng và tối. *(Gói dữ liệu 829 KB → 31 KB sau nén.)*
-- [ ] **P20.2** Chạy không cần server: GitHub Actions chạy `export-app` mỗi 4 giờ, đăng app tĩnh lên GitHub Pages (bạn chọn 2027-01-01, thay Railway). → Trang Pages mở được và cài được lên iPhone thật. *(Đã viết `.github/workflows/paper-app.yml`, lệnh `export-app`, biến `BINANCE_PUBLIC_API` để dùng `data-api.binance.vision`. Chạy từ thư mục trống: 60 giây, kết quả paper giống hệt bản cũ; trang tĩnh chạy đúng dưới `/random-thought/`, kể cả khi mất mạng. Chưa push. GitHub tự tắt lịch nếu repo công khai không có hoạt động trong 60 ngày.)*
+- [x] **P20.2** Chạy không cần server: GitHub Actions chạy `export-app` mỗi 4 giờ, đăng dữ liệu và trang tĩnh lên GitHub Pages (thay Railway). → Lần chạy thật thành công. *(2027-01-01: run `53130939324` thành công trong 1 phút 49 giây; `https://phduong21.github.io/random-thought/app.json` trả 200. GitHub tự tắt lịch nếu repo không có hoạt động trong 60 ngày.)*
+- [ ] **P20.5** App iOS thật tên **Mướp** (SwiftUI, `ios/`, mã `com.duongpham.muop`), đọc `app.json` từ Pages, không có nút đặt lệnh. → Cài và mở được trên iPhone thật. *(Đã lên TestFlight 2027-01-01, nhóm nội bộ "Chu meo" chỉ có tài khoản của bạn; bản TestFlight hết hạn sau 90 ngày. Chờ bạn mở trên máy thật.)*
 - [ ] **P20.3** Thông báo đẩy khi có tín hiệu của ứng viên hoặc đến kỳ cân lại. → Nhận được trên iPhone thật.
-- [ ] **P20.4** Chứng khoán VN khung ngày: nguồn dữ liệu, luật khớp lệnh, khai báo trước chiến lược rồi mới kiểm định. → D-13 và report thật. *(Mới thử API công khai: Entrade có VNINDEX từ 2000-07, FPT từ 2012-03; VNDirect có FPT từ 2013-01.)*
+- [x] **P20.4** Chứng khoán VN khung ngày: nguồn dữ liệu, luật khớp lệnh, khai báo trước chiến lược rồi mới kiểm định. → D-13 và report thật. *(`REJECTED` ngay ở development; validation và holdout 2020–2026 **chưa mở**. Số liệu ở C.)*
+- [x] **P20.6** Phân tích thị trường HOSE hằng ngày trong app (chỉ mô tả, không phải tín hiệu). → Test; chạy thật với dữ liệu 2026-12-31; xem trên giả lập.
 
 ---
 
@@ -306,6 +308,21 @@ Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN
   - có cảnh báo khi dữ liệu stale hoặc fetch lỗi; nến sau gap bị chặn entry (`DATA_GAP`);
   - phát hiện DIVERGENCE và lỗi kế toán (alert CRITICAL); reset breaker thủ công được áp dụng đúng khi replay.
 - **Paper thật (một cycle thử):** sync Binance OK, dữ liệu không stale, đã tạo account `PAPER:trend_breakout:0.1.0:4h:BTC+ETH:945247253b10`. Paper bắt đầu sau nến đóng lúc 2026-10-15 16:00 UTC; chưa có decision nào vì chưa có nến mới đóng.
+- **2027-01-01 (chứng khoán VN, D-13 đóng băng lúc 11:31 UTC, trước mọi code chiến lược):**
+  - **Dữ liệu:** VNDirect, 1.976 mã (461 mã đã hủy niêm yết), từ 2013-01-02; 831 mã từng giao dịch trên HOSE. Chỉ 15 bước giá vượt biên độ trong cả lịch sử, không mã nào đủ thanh khoản để vào universe.
+  - **Development 2014-06-30 → 2019-12-31:**
+
+    | | Lợi nhuận | Sharpe | Max DD |
+    |---|---:|---:|---:|
+    | Chiến lược momentum | −8,6% | −0,03 | −33,6% |
+    | Slippage ×2 | −11,8% | −0,07 | −34,1% |
+    | Giỏ đều cùng universe | −16,8% | −0,15 | −36,0% |
+    | VNINDEX | +66,2% | 0,68 | −27,1% |
+
+    - Tính độc lập, không phí, không lô: chiến lược −2,8%, giỏ đều −4%. Vậy lỗ không phải do phí hay do lỗi mô phỏng.
+    - VNINDEX tăng nhờ vài mã vốn hóa rất lớn (VIC, VCB, BID); nhóm giao dịch sôi động có nhiều mã rơi sâu (HAG, HAI, OGC).
+    - Một mã (BHS, sáp nhập 2017) bị tính mất trắng theo luật đã khai báo, nên kết quả hơi bi quan.
+  - **Quyết định:** `REJECTED`. Không dùng lần sửa nào, không mở validation và holdout, để dành cho giả thuyết khác.
 - **2026-10-20 (GĐ 15–19, danh mục nến ngày; thiết kế D-12 khai báo trước):**
   - `uv run pytest`: **453 passed** (37 test mới); `ruff check` và `ruff format --check` sạch.
   - **Dữ liệu:** 495 cặp USDT; 492 qua cổng chất lượng; funding 208 perp. Universe trung bình: U2 9,4 coin, U3 24,1 coin.
@@ -693,6 +710,19 @@ Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN
       - lợi nhuận 26 tuần nằm trong khoảng p5–p95 của lợi nhuận 26 tuần cuốn chiếu ở development + validation.
     - **Trượt gate:** theo lựa chọn trước đây của bạn ("nó cũng sẽ được action"), baseline P vẫn chạy paper với role `observation`, ghi rõ nhãn. Kết quả không dùng làm bằng chứng.
     - Tập coin cho paper: coin từng nằm trong U3 ở bất kỳ lần cân lại nào của pseudo-OOS, chốt lúc đóng băng. Hạn chế: coin ngoài tập này nhảy thẳng vào top 10 trong vòng 6 tháng sẽ bị bỏ sót.
+
+- **D-13 (2027-01-01, bạn yêu cầu "làm phân tích cho chứng khoán VN"; khai báo trước khi viết code chiến lược hay chạy bất kỳ phép thử nào):**
+  - **Phạm vi:** cổ phiếu HOSE, khung ngày, chỉ mua, không margin, chỉ paper. Mọi tham số và ngưỡng ở `configs/vn_momentum.yaml`.
+  - **Dữ liệu:** VNDirect, từ 2013-01-02, gồm cả mã đã hủy niêm yết. Giá gốc dùng cho trần/sàn và lô; giá điều chỉnh dùng cho lợi nhuận.
+  - **Giả thuyết:** cổ phiếu mạnh tiếp tục mạnh trong vài tháng (momentum); đứng ngoài khi VNINDEX dưới trung bình 200 ngày để tránh các đợt giảm lớn. Hỏng khi thị trường đảo chiều nhanh hoặc đi ngang quanh đường 200 ngày.
+  - **Luật, mỗi tháng một lần, tính ở close ngày giao dịch đầu tháng:**
+    - Chọn top 50 mã theo giá trị giao dịch 60 ngày, đạt điều kiện của universe tại đúng ngày đó.
+    - Nếu VNINDEX > SMA200: giữ 10 mã có lợi nhuận 126 ngày (bỏ 5 ngày gần nhất) cao nhất và dương; tỷ trọng theo nghịch đảo biến động, trần 15%. Chỗ trống để tiền mặt. Ngược lại: bán hết.
+  - **Khớp lệnh:** bán ở open hôm sau; mua khi tiền bán đã về (T+2). Mua không được nếu open ở giá trần, bán không được nếu open ở giá sàn; thử lại tối đa 10 phiên. Lô 100. Cổ phiếu hết dữ liệu hẳn khi đang giữ thì tính mất trắng.
+  - **Chi phí:** phí 0,15% mỗi chiều, thuế bán 0,1%, slippage 0,1% + phần theo cỡ lệnh. Stress nhân đôi slippage.
+  - **Kiểm định:** development được sửa tối đa 1 lần; validation một lần. So với giỏ đều cùng universe và 1.000 danh mục chọn mã ngẫu nhiên (cùng lúc vào/ra thị trường, cùng số mã, cùng cách chia tỷ trọng). Qua mọi gate thì mới mở holdout, đúng một lần.
+  - **Trượt:** ghi `REJECTED`, giữ nguyên holdout. App chỉ hiện phần mô tả thị trường, kèm nhãn, không gọi là tín hiệu.
+  - **Đã thấy trước:** VNINDEX và vài mã (FPT, VCB, HPG…) ở mức giá đầu/cuối lịch sử khi thử API; chưa xem kết quả chiến lược nào.
 
 ### Ghi chú kỹ thuật
 - **N-01:** Code dựng ngay tại gốc repo (`src/quant_trading`, `configs/`, `tests/`), không có thư mục con `quant-trading/`.

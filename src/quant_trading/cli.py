@@ -319,6 +319,7 @@ def _export_app(args: argparse.Namespace) -> int:
     from quant_trading.paper.dashboard import build_state
     from quant_trading.paper.mobile import export_site
     from quant_trading.paper.simulator import PaperTrader
+    from quant_trading.paper.vn_market import load_or_build
 
     trader = PaperTrader(args.configs, args.config)
     print("PAPER / SIMULATED mode: no exchange orders are ever submitted.")
@@ -330,7 +331,9 @@ def _export_app(args: argparse.Namespace) -> int:
     if not any(a.status == "OK" for a in res.accounts):
         print("no account could run; keeping the published app as it is")
         return 1
-    export_site(build_state(trader), Path(args.out))
+    vn = load_or_build(Path(trader.cfg.state_dir) / "vn_market.json", trader.clock())
+    print(f"vn market: {vn['asof'] if vn else 'unavailable'}")
+    export_site(build_state(trader), Path(args.out), vn)
     print(f"cycle status={res.status}; app written to {args.out}")
     return 0
 
