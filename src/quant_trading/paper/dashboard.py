@@ -187,11 +187,16 @@ BLOCKING = {
 }
 
 
+def vi(text: str) -> str:
+    """Turn 1,234.5 into 1.234,5: one number style everywhere, so no price is misread."""
+    return text.translate(str.maketrans(",.", ".,"))
+
+
 def fmt_price(x: float | None) -> str:
     if x is None:
         return "n/a"
     # enough decimals for low-priced coins (XRP, ADA, DOGE) without cluttering BTC/ETH
-    return f"{x:,.2f}" if abs(x) >= 10 else f"{x:.4f}" if abs(x) >= 1 else f"{x:.6f}"
+    return vi(f"{x:,.2f}" if abs(x) >= 10 else f"{x:.4f}" if abs(x) >= 1 else f"{x:.6f}")
 
 
 def reasons_vi(codes: list[str]) -> str:
@@ -309,17 +314,17 @@ def advise(
             steps.append("Mua ở giá mở của nến mới.")
         qty, notional = sz.get("quantity"), sz.get("notional_usdt")
         if qty is not None and notional is not None:
-            share = f" (≈ {notional / equity:.1%} vốn)" if equity else ""
-            steps.append(
-                f"Khối lượng trên tài khoản ảo: {qty:.5f} ≈ {fmt_price(notional)} USDT{share}."
-            )
+            share = f" (≈ {vi(f'{notional / equity:.1%}')} vốn)" if equity else ""
+            size = f"{vi(f'{qty:.5f}')} ≈ {fmt_price(notional)} USDT{share}"
+            steps.append(f"Khối lượng trên tài khoản mẫu: {size}.")
         if stop_mult is not None and atr is not None:
             steps.append(
                 f"Đặt stop-loss = giá mua thực tế − {fmt_price(stop_mult * atr)} "
                 f"(≈ {fmt_price(decision.get('stop_loss_price'))})."
             )
         if sz.get("risk_budget_usdt") is not None and equity:
-            steps.append(f"Rủi ro nếu dính stop ≈ {sz['risk_budget_usdt'] / equity:.1%} vốn.")
+            risk = sz["risk_budget_usdt"] / equity
+            steps.append(f"Rủi ro nếu dính stop ≈ {vi(f'{risk:.1%}')} vốn.")
         return {
             "kind": "BUY",
             "headline": "Tín hiệu MUA",

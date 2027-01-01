@@ -42,18 +42,18 @@ def test_buy_signal_states_entry_band_size_and_stop():
     a = advise(d, None, params=PARAMS, equity=10_000)
     assert a["kind"] == "BUY"
     text = " ".join(a["steps"])
-    assert "98.00 – 102.00" in text  # breakout level .. close + 0.5 * ATR
-    assert "12.50000" in text and "12.5% vốn" in text  # 1250 / 10000
-    assert "− 8.00" in text  # 2 x ATR below the actual fill
-    assert "0.5% vốn" in text
+    assert "98,00 – 102,00" in text  # breakout level .. close + 0.5 * ATR
+    assert "12,50000" in text and "12,5% vốn" in text  # 1250 / 10000
+    assert "− 8,00" in text  # 2 x ATR below the actual fill
+    assert "0,5% vốn" in text
 
 
 def test_hold_states_stop_and_close_exit_level():
     d = decision("HOLD", ["POSITION_HELD"], stop_loss_price=85.0)
     a = advise(d, {"quantity": 1}, params=PARAMS, equity=10_000)
     assert a["kind"] == "HOLD"
-    assert "85.00" in a["steps"][0]
-    assert "92.00" in a["steps"][1]  # max(exit channel low 90, EMA slow 92)
+    assert "85,00" in a["steps"][0]
+    assert "92,00" in a["steps"][1]  # max(exit channel low 90, EMA slow 92)
 
 
 def test_exit_pending_and_stop_triggered():
@@ -88,7 +88,7 @@ def test_wait_lists_conditions_and_breakout_trigger():
     )
     assert a["kind"] == "WAIT"
     assert [c["ok"] for c in a["conditions"]] == [True, True, False]
-    assert "98.00" in a["steps"][1]
+    assert "98,00" in a["steps"][1]
 
 
 def test_blocked_candidate_names_the_blocker():
@@ -161,9 +161,9 @@ def test_trade_rows_realized_pnl_matches_cash_accounting():
 def test_prices_keep_precision_for_low_priced_coins():
     from quant_trading.paper.dashboard import fmt_price
 
-    assert fmt_price(62_345.678) == "62,345.68"
-    assert fmt_price(2.34567) == "2.3457"  # e.g. XRP, NEAR
-    assert fmt_price(0.081234) == "0.081234"  # e.g. DOGE
+    assert fmt_price(62_345.678) == "62.345,68"
+    assert fmt_price(2.34567) == "2,3457"  # e.g. XRP, NEAR
+    assert fmt_price(0.081234) == "0,081234"  # e.g. DOGE
     assert fmt_price(None) == "n/a"
 
 
@@ -204,14 +204,14 @@ def test_strategy_c_buy_band_uses_signal_low_and_gap():
     )
     a = advise(d, None, params=C_PARAMS, equity=10_000, strategy="trend_pullback")
     assert a["kind"] == "BUY"
-    assert "98.00" in a["steps"][0] and "101.00" in a["steps"][0]  # low[t] .. close + 0.5 ATR
+    assert "98,00" in a["steps"][0] and "101,00" in a["steps"][0]  # low[t] .. close + 0.5 ATR
 
 
 def test_strategy_c_hold_lists_its_three_exits():
     d = c_decision("HOLD", ["POSITION_HELD"], stop_loss_price=96.0)
     a = advise(d, {"quantity": 1}, params=C_PARAMS, equity=10_000, strategy="trend_pullback")
     text = " ".join(a["steps"])
-    assert "96.00" in text and "95.00" in text and "90.00" in text and "240" in text
+    assert "96,00" in text and "95,00" in text and "90,00" in text and "240" in text
 
 
 def test_strategy_c_wait_names_the_next_trigger():
@@ -225,7 +225,7 @@ def test_strategy_c_wait_names_the_next_trigger():
     }
     d = c_decision("NO_TRADE", ["NO_ENTRY_SETUP"], rule_results=rules)
     a = advise(d, None, params=C_PARAMS, equity=10_000, strategy="trend_pullback")
-    assert a["kind"] == "WAIT" and "101.50" in a["steps"][1]  # close above high[t]
+    assert a["kind"] == "WAIT" and "101,50" in a["steps"][1]  # close above high[t]
     assert [c["label"] for c in a["conditions"]][:2] == [
         "Giá 4h đóng trên EMA100 của 4h",
         "EMA20 4h nằm trên EMA100 4h",
