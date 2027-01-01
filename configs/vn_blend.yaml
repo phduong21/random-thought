@@ -1,0 +1,55 @@
+# PREDECLARED weekly three-factor portfolio on HOSE (PROGRESS D-15). Designed on data up to
+# 2023-06-30 (which includes the failed D-14 validation) and frozen before 2023-07 -> 2026-12 was
+# opened. Long/flat, paper only.
+name: vn_blend
+version: 1.0.0
+universe:
+  board: HOSE
+  min_history_days: 260
+  value_window_days: 60
+  min_value_vnd: 10000000000
+  min_price: 5.0
+  top_n: 100
+signals:
+  vol_window_days: 250
+  high_window_days: 250
+  trend_window_days: 120       # smoothness of the trend: mean / std of daily returns
+  report_lag_days: 90          # a quarter's report is used only 90 days after the quarter ends
+  holdings: 10
+  keep_rank: 15                # a held stock stays while it ranks in the top 15
+  market_sma_days: 50
+  weak_market_exposure: 0.5    # share of the book while VNINDEX closes below that average
+execution:
+  rebalance: weekly            # decide at the close of the first session of the week
+  initial_vnd: 200000000
+  lot: 100
+  fee_rate: 0.0015
+  sell_tax: 0.001
+  base_slippage: 0.001
+  impact_coefficient: 0.01
+  max_slippage: 0.01
+  stress_multiplier: 2.0
+  settle_days: 2
+  max_retry_days: 4
+  rebalance_buffer: 0.04
+splits:
+  development: ["2014-06-30", "2023-06-30"]
+  holdout: ["2023-06-30", "2026-12-31"]
+neighbours:
+  holdings: [5, 10, 15]
+  market_sma_days: [50, 100]
+  weak_market_exposure: [0.0, 0.5]
+  min_value_vnd: [5000000000, 10000000000]
+benchmarks:
+  index_dividend_yield: 0.02
+gates:
+  final:                       # one run on 2023-07 -> 2026-12
+    min_random_percentile: 90.0
+    max_drawdown: 0.35
+    max_cost_share_of_gross: 0.30
+    max_bootstrap_prob_not_better_than_index: 0.20
+    min_neighbours_above_index: 0.80
+    min_weekdays_above_index: 4
+  random_portfolios: 1000
+  bootstrap_samples: 5000
+  bootstrap_seed: 20270103

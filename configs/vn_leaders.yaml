@@ -1,0 +1,59 @@
+# PREDECLARED weekly "calm leaders" portfolio on HOSE (PROGRESS D-14). Designed only on data up to
+# 2019-12-31 and frozen in the ledger before 2020-2026 was opened. Long/flat, paper only.
+name: vn_leaders
+version: 1.0.0
+universe:
+  board: HOSE
+  min_history_days: 260
+  value_window_days: 60
+  min_value_vnd: 10000000000
+  min_price: 5.0
+  top_n: 100
+signals:
+  vol_window_days: 250
+  high_window_days: 250
+  holdings: 10
+  keep_rank: 15                # a held stock stays while it ranks in the top 15
+  market_sma_days: 50
+  weak_market_exposure: 0.5    # share of the book while VNINDEX closes below that average
+execution:
+  rebalance: weekly            # decide at the close of the first session of the week
+  initial_vnd: 200000000
+  lot: 100
+  fee_rate: 0.0015
+  sell_tax: 0.001
+  base_slippage: 0.001
+  impact_coefficient: 0.01
+  max_slippage: 0.01
+  stress_multiplier: 2.0
+  settle_days: 2
+  max_retry_days: 4
+  rebalance_buffer: 0.04
+splits:
+  development: ["2014-06-30", "2019-12-31"]
+  validation: ["2019-12-31", "2023-06-30"]
+  holdout: ["2023-06-30", "2026-12-31"]
+neighbours:                    # 24 nearby rules; most of them must work too
+  holdings: [5, 10, 15]        # keep_rank is 1.5 times this
+  market_sma_days: [50, 100]
+  weak_market_exposure: [0.0, 0.5]
+  min_value_vnd: [5000000000, 10000000000]
+benchmarks:
+  index_dividend_yield: 0.02   # VNINDEX excludes dividends, the strategy's prices include them
+gates:
+  validation:
+    max_bootstrap_prob_not_better: 0.10
+    min_random_percentile: 95.0
+    max_drawdown: 0.35
+    max_cost_share_of_gross: 0.25
+    min_neighbours_above_equal_weight: 0.80
+    min_weekdays_above_equal_weight: 4
+  holdout:
+    min_random_percentile: 90.0
+    max_drawdown: 0.35
+  combined:                    # validation and holdout joined: 7 years never used for design
+    max_bootstrap_prob_not_better: 0.05
+    min_probabilistic_sharpe: 0.95
+  random_portfolios: 1000
+  bootstrap_samples: 5000
+  bootstrap_seed: 20270102

@@ -106,5 +106,5 @@ def export_site(state: dict[str, Any], out: Path, vn: dict[str, Any] | None = No
             (out / path.lstrip("/")).write_bytes(body)
     data = app_state(state)
     if vn is not None:
-        data["vn"] = vn
+        data["vn"] = {k: v for k, v in vn.items() if k != "tracked"}
     (out / "app.json").write_text(json.dumps(data, default=str), encoding="utf-8")

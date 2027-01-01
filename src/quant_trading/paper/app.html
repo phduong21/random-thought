@@ -228,13 +228,21 @@ function accountView() {
     ${list.length ? '<div class="box">' : ""}${list.map((t) => `<div class="row">${token(t.symbol, 1)}<span>${t.side === "BUY" ? "Mua" : "Bán"} ${coin(t.symbol)}${t.status && t.status !== "FILLED" ? " (hủy)" : ""}<small>${when(t.t)} · ${esc(t.text)}</small></span><span class="r num">${price(t.price)}<small class="${cls(t.pnl)}">${t.pnl == null ? money(t.notional) + " USDT" : (t.pnl > 0 ? "+" : "") + money(t.pnl) + " USDT"}</small></span></div>`).join("")}${list.length ? "</div>" : ""}</section>`;
 }
 
+function vnPaper(p, asof) {
+  const d = (s) => day(s + "T00:00:00+07:00"), r = p.review;
+  const moves = r && r.moves.length ? `<h2>${r.filled ? "Đã đổi tuần này" : "Việc của phiên tới"}</h2><div class="box">${r.moves.map((m) => `<div class="row"><span>${m.target === 0 ? "Bán hết" : m.target < m.before ? "Bán bớt" : "Mua"} ${esc(m.code)}</span><span class="r num">${share(m.before)} → <b>${share(m.target)}</b></span></div>`).join("")}</div>` : "";
+  return `<section><p class="note"><b>Chỉ quan sát, đã trượt lần kiểm cuối.</b> ${esc(p.result.text)}</p></section>
+    <section>${moves}<h2>${p.holdings.length ? "Xếp hạng hiện tại" : "Nếu chọn hôm nay"}</h2><p>Giá ngày ${d(asof)}. Lần chọn tới: ${d(p.next_review)}. 10 mã đầu được mua.</p>
+    <div class="box">${p.ranking.map((x, i) => `<div class="row"><span>${i + 1}. ${esc(x.code)}<small>Lợi nhuận ${Math.round(x.growth * 100)} · xu hướng ${Math.round(x.trend * 100)} · êm ${Math.round(x.calm * 100)}</small></span><span class="r num">${money(x.close * 1000)}đ</span></div>`).join("")}</div>
+    <dl class="cmp box"><div><dt>Thuật toán từ ${d(p.start)}</dt><dd class="${cls(p.return)}">${pct(p.return, 2)}</dd></div><div><dt>VNINDEX</dt><dd class="${cls(p.index_return)}">${pct(p.index_return, 2)}</dd></div></dl></section>`;
+}
 function vnView() {
   const v = data?.vn;
   if (!v) return field(`<h1>Mèo chưa có số liệu VN</h1><p>Nguồn dữ liệu đang không lấy được.</p>${cat("lost")}`);
   const i = v.index, b = v.breadth, line = (n, x) => `<div><dt>${n}</dt><dd class="${cls(x)}">${pct(x)}</dd></div>`;
   const list = (l) => `<div class="box">${l.map((s) => `<div class="row"><span>${esc(s.code)}<small>Giá ${money(s.close * 1000)}đ · ${money(s.value_bn)} tỷ/phiên</small></span><span class="r num ${cls(s.r120)}">${pct(s.r120)}<small>1 tháng ${pct(s.r20)}</small></span></div>`).join("")}</div>`;
   return field(`<h1>VNINDEX đang trong xu hướng ${i.above_sma200 ? "tăng" : "giảm"}</h1><p>Đóng cửa ${day(v.asof + "T00:00:00+07:00")}: <b>${price(i.close)}</b> (${pct(i.r1)})</p>${cat("study")}`)
-    + `<section>${notice()}</section><section><p class="note"><b>Chỉ mô tả thị trường, không phải tín hiệu mua bán.</b> ${esc(v.research.text)}</p></section>
+    + `<section>${notice()}</section>${v.paper ? vnPaper(v.paper, v.asof) : ""}
     <section><h2>Sức khỏe thị trường</h2><p>${b.above_ma200}/${b.stocks} mã lớn còn trong xu hướng tăng dài hạn</p><dl class="cmp box" style="margin-top:12px">${line("So với trung bình 200 phiên", i.close / i.sma200 - 1)}${line("1 tháng", i.r20)}${line("6 tháng", i.r120)}${line("1 năm", i.r250)}</dl></section>
     <section><h2>Khỏe nhất 6 tháng qua</h2>${list(v.strong)}</section><section><h2>Yếu nhất 6 tháng qua</h2>${list(v.weak)}</section>`;
 }

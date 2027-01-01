@@ -121,3 +121,20 @@ def sync(
         return 0
     store.write(code, df)
     return len(df)
+
+
+NET_INCOME, EQUITY = 23000, 14000  # item codes: quarterly profit after tax, owners' equity
+
+
+def fetch_fundamentals(quarters: list[str], fetch: Fetch = http_fetch) -> pd.DataFrame:
+    """Quarterly profit and equity of every company: columns code, item, quarter, value."""
+    rows = []
+    for quarter in quarters:
+        for item in (NET_INCOME, EQUITY):
+            q = f"itemCode:{item}~reportType:QUARTER~fiscalDate:{quarter}"
+            got = fetch(f"/financial_statements?q={q}&size=4000&fields=code,numericValue")
+            if got.get("totalElements", 0) > len(got["data"]):
+                raise DataFetchError(f"fundamentals {quarter}: incomplete page")
+            rows += [(r["code"], item, quarter, r["numericValue"]) for r in got["data"]]
+    df = pd.DataFrame(rows, columns=["code", "item", "quarter", "value"])
+    return df.drop_duplicates(["code", "item", "quarter"])

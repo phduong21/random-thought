@@ -1,8 +1,8 @@
-"""Daily description of the HOSE market for the app (PROGRESS D-13). Not a signal.
+"""Daily HOSE data for the app: a market description and the paper portfolio (PROGRESS D-15).
 
-The predeclared momentum strategy lost money on its development period and was rejected, so this
-only describes what happened: the index against its 200-day average, how many liquid stocks are
-in an uptrend, and the strongest and weakest of the 50 most traded ones.
+The description says what happened: the index against its 200-day average, how many liquid stocks
+are in an uptrend, the strongest and weakest of the 50 most traded. The paper portfolio is an
+observation: its strategy failed the final test (see ``vn_paper``).
 """
 
 from __future__ import annotations
@@ -19,21 +19,15 @@ import numpy as np
 import pandas as pd
 
 from quant_trading.data.exchange_adapter import DataFetchError
-from quant_trading.data.vn import Fetch, fetch_prices, http_fetch
+from quant_trading.data.vn import Fetch, fetch_fundamentals, fetch_prices, http_fetch
 from quant_trading.evaluation.vn_eval import fetch_index
 from quant_trading.logging_utils import get_logger, log_event
+from quant_trading.paper import vn_paper
 
 log = get_logger("paper.vn_market")
-VERSION = 1
-CANDIDATES = 90  # most traded today; enough to contain the 50 most traded over 60 days
+VERSION = 2
+MIN_VALUE_TODAY = 1e9  # a stock averaging 10 bn VND a day practically never trades below this
 TOP_N = 50
-RESEARCH = {
-    "label": "REJECTED",
-    "text": (
-        "Đã thử một thuật toán chọn cổ phiếu theo đà tăng 6 tháng trên dữ liệu 2014–2019: lỗ "
-        "8,6%, trong khi VNINDEX tăng 66%. Thuật toán bị loại, nên mục này chỉ mô tả thị trường."
-    ),
-}
 
 
 def _ret(x: np.ndarray, days: int) -> float | None:
@@ -77,8 +71,10 @@ def build(
     if previous and previous.get("asof") == asof and previous.get("version") == VERSION:
         return previous
     q = f"date:{asof}~floor:HOSE~type:STOCK"
-    board = fetch(f"/stock_prices?q={q}&sort=nmValue:desc&size={CANDIDATES}&fields=code,nmValue")
-    codes = [r["code"] for r in board["data"]]
+    board = fetch(f"/stock_prices?q={q}&sort=nmValue:desc&size=1500&fields=code,nmValue")["data"]
+    tracked = set((previous or {}).get("tracked", []))
+    codes = [r["code"] for r in board if r["nmValue"] >= MIN_VALUE_TODAY or r["code"] in tracked]
+    codes += sorted(tracked - set(codes))  # moved board, halted or delisted: still followed
     if len(codes) < TOP_N:
         raise DataFetchError(f"only {len(codes)} HOSE stocks for {asof}")
     names = {
@@ -87,20 +83,22 @@ def build(
             "data"
         ]
     }
-    since = (day - pd.Timedelta(days=400)).date().isoformat()
 
-    def one(code: str) -> dict[str, Any] | None:
-        try:
-            df = fetch_prices(code, since, fetch)
-        except DataFetchError:
-            return None
-        df = df[df["date"] <= day]
-        if df.empty or df["date"].iloc[-1] != day:
-            return None
-        return describe_stock(code, names.get(code, code), df)
+    def one(code: str) -> pd.DataFrame:
+        df = fetch_prices(code, vn_paper.HISTORY_START, fetch)
+        return df[df["date"] <= day]
 
+    # one missing stock could change a decision, so any failure postpones the whole update
     with ThreadPoolExecutor(4) as pool:
-        rows = [r for r in pool.map(one, codes) if r]
+        frames = dict(zip(codes, pool.map(one, codes), strict=True))
+    now_trading = {c: f for c, f in frames.items() if len(f) and f["date"].iloc[-1] == day}
+    rows = [describe_stock(c, names.get(c, c), f.tail(260)) for c, f in now_trading.items()]
+    rows = [r for r in rows if r]
+    fundamentals = fetch_fundamentals(vn_paper.report_quarters(day), fetch)
+    decisions = dict((previous or {}).get("decisions", {}))
+    paper = vn_paper.run(
+        {c: f for c, f in frames.items() if len(f)}, names, index, fundamentals, decisions
+    )
     rows = sorted(rows, key=lambda r: -r["value_bn"])[:TOP_N]
     if len(rows) < TOP_N * 0.8:
         raise DataFetchError(f"only {len(rows)} usable stocks for {asof}")
@@ -139,7 +137,10 @@ def build(
         },
         "strong": ranked[:10],
         "weak": ranked[::-1][:5],
-        "research": RESEARCH,
+        "paper": vn_paper.finite(paper),
+        "research": vn_paper.RESULT,  # read by the first TestFlight builds
+        "tracked": sorted(codes),
+        "decisions": decisions,
     }
 
 

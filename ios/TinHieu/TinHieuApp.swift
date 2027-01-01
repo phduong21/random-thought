@@ -22,10 +22,10 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            screen { TodayView(tab: $tab, chosen: $chosen) }
+            screen { TodayView(tab: $tab, chosen: $chosen) } vn: { VietnamView { tab = .mix } }
                 .tabItem { Label("Hôm nay", systemImage: "calendar") }.tag(Tab.today)
-            screen { MixView() }.tabItem { Label("Danh mục", systemImage: "chart.pie.fill") }.tag(Tab.mix)
-            screen { AccountView(chosen: $chosen) }
+            screen { MixView() } vn: { VnPicksView() }.tabItem { Label("Danh mục", systemImage: "chart.pie.fill") }.tag(Tab.mix)
+            screen { AccountView(chosen: $chosen) } vn: { VnPicksView() }
                 .tabItem { Label("Tài khoản", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.account)
         }
         .tint(Color.pin)
@@ -38,14 +38,14 @@ struct RootView: View {
         }
     }
 
-    private func screen(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+    private func screen(@ViewBuilder _ content: @escaping () -> some View, @ViewBuilder vn: @escaping () -> some View) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 MarketSwitch(market: $market)
                     .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .zIndex(1)  // the header colour below is drawn up past the status bar
-                if market == .vn { VietnamView() } else if store.data == nil { Waiting(failed: store.failed) } else { content() }
+                if market == .vn { vn() } else if store.data == nil { Waiting(failed: store.failed) } else { content() }
                 Text("Mô phỏng bằng tiền ảo. App không đặt lệnh thật và không phải lời khuyên đầu tư."
                     + (store.data.map { "\nCập nhật \($0.generatedAtUtc.whenText)" } ?? ""))
                     .font(.footnote).foregroundStyle(Color.mute).multilineTextAlignment(.center).padding(24)

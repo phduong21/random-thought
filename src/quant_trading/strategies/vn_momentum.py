@@ -140,6 +140,14 @@ def month_starts(dates: pd.DatetimeIndex) -> np.ndarray:
     return np.flatnonzero(np.r_[True, np.diff(month) > 0])
 
 
+def week_starts(dates: pd.DatetimeIndex, session: int = 0) -> np.ndarray:
+    """The ``session``-th trading day of each week (0 = first), or its last one if shorter."""
+    monday = (dates - pd.to_timedelta(dates.dayofweek, unit="D")).to_numpy()
+    first = np.flatnonzero(np.r_[True, monday[1:] != monday[:-1]])
+    last = np.r_[first[1:] - 1, len(dates) - 1]
+    return np.minimum(first + session, last)
+
+
 @dataclass
 class VnResult:
     dates: pd.DatetimeIndex
@@ -162,10 +170,14 @@ def simulate(
     ex: dict[str, Any],
     *,
     stress: bool = False,
+    decide_on: np.ndarray | None = None,
+    decide_last: bool = False,
 ) -> VnResult:
+    """``decide_on``: day numbers of the decision closes (default: first session of a month).
+    ``decide_last`` also decides on the final day, whose orders stay open (paper)."""
     p = sig.p
     days = np.flatnonzero((p.dates > start) & (p.dates <= end))
-    decide = set(month_starts(p.dates)) & set(days)
+    decide = set(month_starts(p.dates) if decide_on is None else decide_on) & set(days)
     alive = np.where(np.isfinite(p.adj_close), np.arange(len(p.dates))[:, None], -1).max(axis=0)
     unit = 1000.0  # prices are in thousand VND
     cash = float(ex["initial_vnd"])
@@ -242,7 +254,7 @@ def simulate(
         pending = sum(x for _, x in unsettled)
         equity = cash + pending + sum(q * mark[i] for i, q in held.items())
         res.equity[n], res.cash[n] = equity, cash + pending
-        if t in decide and t != days[-1]:
+        if t in decide and (decide_last or t != days[-1]):
             target = weight_fn(t)
             now = {i: q * mark[i] / equity for i, q in held.items()}
             sells, buys, decided = {}, {}, t

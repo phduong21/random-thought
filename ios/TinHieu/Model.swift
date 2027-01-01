@@ -17,6 +17,7 @@ struct VnMarket: Codable {
     var breadth: Breadth
     var strong, weak: [Stock]
     var research: Research
+    var paper: VnPaper?
 
     struct Index: Codable {
         var close, sma200, fromHigh: Double
@@ -38,6 +39,48 @@ struct VnMarket: Codable {
     var day: Date? { "\(asof)T00:00:00+07:00".date }
     /// Holidays can close the market for over a week, so only a long silence counts as stale.
     var isOld: Bool { day.map { Date().timeIntervalSince($0) > 5 * 86400 } ?? true }
+}
+
+/// Forward paper run of the three-factor portfolio: an observation, its final test failed.
+struct VnPaper: Codable {
+    var start: String
+    var equity, cashShare: Double
+    var returnSinceStart, indexReturn: Double
+    var weakMarket: Bool
+    var nextReview: String
+    var review: Review?
+    var holdings: [Holding]
+    var orders: [Order]
+    var ranking: [Pick]
+    var universe: Int
+    var result: VnMarket.Research
+
+    enum CodingKeys: String, CodingKey {
+        case start, equity, cashShare, indexReturn, weakMarket, nextReview, review, holdings, orders, ranking, universe, result
+        case returnSinceStart = "return"
+    }
+    struct Review: Codable { var date: String; var filled: Bool; var moves: [Move] }
+    struct Move: Codable, Identifiable {
+        var code, name: String
+        var before, target: Double
+        var id: String { code }
+        var verb: String { target == 0 ? "Bán hết" : target < before ? "Bán bớt" : before > 0 ? "Mua thêm" : "Mua" }
+    }
+    struct Holding: Codable, Identifiable { var code, name: String; var weight: Double; var id: String { code } }
+    struct Order: Codable { var code, date, side: String; var price, vnd: Double }
+    struct Pick: Codable, Identifiable {
+        var code, name: String
+        var score, close, growth, trend, calm: Double
+        var id: String { code }
+    }
+}
+
+extension String {
+    /// "2027-01-04" as "4/1", read as a date in Vietnam.
+    var vnDay: String { "\(self)T00:00:00+07:00".dayText }
+    var shortCompany: String {
+        replacingOccurrences(of: #"^(Công [Tt]y|Ngân hàng|Tập đoàn).*?([Cc]ổ [Pp]hần|TNHH) "#, with: "", options: .regularExpression)
+    }
 }
 
 struct Account: Codable, Identifiable, Hashable {

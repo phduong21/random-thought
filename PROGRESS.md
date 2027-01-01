@@ -9,7 +9,7 @@
 
 - **Mục tiêu:** Xây engine Python tái lập được và kiểm toán được cho BTC/USDT và ETH/USDT (spot, long-only, swing) trên khung `1h` và `4h`. Engine tự thu thập và kiểm tra dữ liệu, tính indicator, sinh quyết định `BUY / HOLD / EXIT / NO_TRADE` có giải thích, qua risk engine độc lập, backtest có phí và slippage, đánh giá ngoài mẫu và walk-forward, rồi chạy paper trading. Mục tiêu là có **bằng chứng** chiến lược có edge hay không. Nhãn `REJECTED` hoặc `INSUFFICIENT_EVIDENCE` là kết quả hợp lệ.
 - **Giai đoạn hiện tại:** V1 đã nghiệm thu (Definition of Done có bằng chứng trong README). Chỉ còn giai đoạn **quan sát paper trading** (Giai đoạn 9).
-- **Tiến độ:** **150 / 156 task** đã xác minh hoàn thành, **≈ 95%**.
+- **Tiến độ:** **152 / 158 task** đã xác minh hoàn thành, **≈ 95%**.
 - **Task tiếp theo:** **P9.9** — Paper chạy 24/7 trên Railway (Singapore) từ 2026-10-16, tại https://paper-production-12bf.up.railway.app. Cần quan sát 4–8 tuần, đến khoảng 2026-11-13 → 2026-12-11, rồi làm review P9.10.
 - **Danh mục nến ngày (GĐ 15–19, 2026-10-20):** TSMOM + XSMOM gộp risk parity trên top 10 coin thanh khoản, cân lại hằng tuần. **Validation `REJECTED`**: qua DSR, Sharpe hơn giỏ đều, DD thấp hơn hẳn và hơn danh mục ngẫu nhiên; nhưng trượt PBO 0,32, bootstrap 0,28 và tháng tăng. Pseudo-OOS: −5,4% (giỏ đều −49%, BTC −20%). Đang chạy paper dạng **quan sát** (D-12).
 - **Strategy C 1h (GĐ 14):** `REJECTED` ở validation, cổng gộp P(≤ 0) = 0,99; không có tài khoản paper.
@@ -266,10 +266,12 @@ Thiết kế và gate ở D-12 (ghi trước code).
 - [x] **P19.2** Dashboard tab "Danh mục". → Test và xem trên trình duyệt. *(Desktop và mobile 375px, không cuộn ngang)*
 - [x] **P19.3** Deploy. → Deploy SUCCESS. *(Railway `5e3fc38c` SUCCESS; live: `/healthz` 200, 14 tài khoản, cycle OK, không có alert, account danh mục `…a77d587f3b65` có mặt. Code chưa commit.)*
 
-### Giai đoạn 20 — App iPhone và chứng khoán VN (4/6)
+### Giai đoạn 20 — App iPhone và chứng khoán VN (6/8)
 Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN, làm giao diện trước.
 - [x] **P20.1** Giao diện app tại `/app` (3 mục: Hôm nay, Danh mục, Tài khoản; nút chuyển Crypto / Cổ phiếu VN), manifest, icon, service worker, API rút gọn `/app.json`. Chỉ đọc, không có nút đặt lệnh. → Test; xem trên trình duyệt ở 375px, sáng và tối. *(Gói dữ liệu 829 KB → 31 KB sau nén.)*
 - [x] **P20.2** Chạy không cần server: GitHub Actions chạy `export-app` mỗi 4 giờ, đăng dữ liệu và trang tĩnh lên GitHub Pages (thay Railway). → Lần chạy thật thành công. *(2027-01-01: run `53130939324` thành công trong 1 phút 49 giây; `https://phduong21.github.io/random-thought/app.json` trả 200. GitHub tự tắt lịch nếu repo không có hoạt động trong 60 ngày.)*
+- [x] **P20.7** Nghiên cứu thuật toán cổ phiếu VN (D-14, D-15). → Report thật. *(Cả hai `REJECTED`; số liệu ở C.)*
+- [x] **P20.8** Paper `vn_blend` trong app: danh mục, việc của phiên tới, xếp hạng 15 mã kèm lý do. → Test: quyết định cũ không đổi khi dữ liệu bị sửa; mất state thì dựng lại giống hệt; thiếu một mã thì hoãn cả lượt. Xem trên giả lập.
 - [ ] **P20.5** App iOS thật tên **Mướp** (SwiftUI, `ios/`, mã `com.duongpham.muop`), đọc `app.json` từ Pages, không có nút đặt lệnh. → Cài và mở được trên iPhone thật. *(Đã lên TestFlight 2027-01-01, nhóm nội bộ "Chu meo" chỉ có tài khoản của bạn; bản TestFlight hết hạn sau 90 ngày. Chờ bạn mở trên máy thật.)*
 - [ ] **P20.3** Thông báo đẩy khi có tín hiệu của ứng viên hoặc đến kỳ cân lại. → Nhận được trên iPhone thật.
 - [x] **P20.4** Chứng khoán VN khung ngày: nguồn dữ liệu, luật khớp lệnh, khai báo trước chiến lược rồi mới kiểm định. → D-13 và report thật. *(`REJECTED` ngay ở development; validation và holdout 2020–2026 **chưa mở**. Số liệu ở C.)*
@@ -308,6 +310,18 @@ Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN
   - có cảnh báo khi dữ liệu stale hoặc fetch lỗi; nến sau gap bị chặn entry (`DATA_GAP`);
   - phát hiện DIVERGENCE và lỗi kế toán (alert CRITICAL); reset breaker thủ công được áp dụng đúng khi replay.
 - **Paper thật (một cycle thử):** sync Binance OK, dữ liệu không stale, đã tạo account `PAPER:trend_breakout:0.1.0:4h:BTC+ETH:945247253b10`. Paper bắt đầu sau nến đóng lúc 2026-10-15 16:00 UTC; chưa có decision nào vì chưa có nến mới đóng.
+- **2027-01-01 (nghiên cứu thuật toán cổ phiếu VN, D-14 và D-15):** ba giả thuyết, cả ba đều trượt. Dữ liệu lịch sử VN đã dùng hết.
+
+    | Chiến lược | Giai đoạn kiểm (chưa dùng để thiết kế) | Lãi | Sharpe | Max DD | Giỏ đều | VNINDEX + cổ tức | Phân vị so với ngẫu nhiên |
+    |---|---|---:|---:|---:|---:|---:|---:|
+    | D-14 `vn_leaders` | 2020-01 → 2023-06 | +32,9% | 0,70 | −30,9% | +65,8% / 0,72 | +24,7% / 0,41 | 77,2 |
+    | D-15 `vn_blend` | 2023-07 → 2026-12 | +18,9% | 0,43 | −19,3% | +10,8% / 0,25 | +51,2% / 0,74 | **99,3** |
+
+  - **D-14 → `REJECTED`:** hơn VNINDEX nhưng không hơn giỏ đều (bootstrap 0,51); chỉ 33% luật lân cận đạt; chi phí 31% lợi nhuận gộp.
+  - **D-15 → `REJECTED`:** hơn giỏ đều và hơn hẳn ngẫu nhiên, nhưng thua VNINDEX (bootstrap 0,83); không luật lân cận nào hơn VNINDEX; chi phí 34%.
+  - **Diễn giải:** cách chọn mã có vẻ có tác dụng so với chọn bừa trong cùng nhóm. Nhưng danh mục 10 mã chia đều không theo kịp VNINDEX khi chỉ số được kéo bởi vài mã vốn hóa rất lớn (2025: +44%). Với người có thể mua quỹ ETF theo chỉ số, thuật toán này **chưa chứng minh được lý do để dùng**.
+  - **Yếu tố đã xem** trên 2014–2023: chỉ ghép nhiều nhóm mới dương ở cả 4 giai đoạn con; P/E và P/B rẻ không có tác dụng.
+  - **Tiếp theo:** chỉ paper mới cho bằng chứng mới. `vn_blend` chạy paper dạng quan sát từ 2026-12-31, lần chọn đầu 2027-01-04. Quyết định mỗi tuần được lưu lại và không bao giờ tính lại. Không kết luận trước 52 tuần.
 - **2027-01-01 (chứng khoán VN, D-13 đóng băng lúc 11:31 UTC, trước mọi code chiến lược):**
   - **Dữ liệu:** VNDirect, 1.976 mã (461 mã đã hủy niêm yết), từ 2013-01-02; 831 mã từng giao dịch trên HOSE. Chỉ 15 bước giá vượt biên độ trong cả lịch sử, không mã nào đủ thanh khoản để vào universe.
   - **Development 2014-06-30 → 2019-12-31:**
@@ -723,6 +737,27 @@ Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN
   - **Kiểm định:** development được sửa tối đa 1 lần; validation một lần. So với giỏ đều cùng universe và 1.000 danh mục chọn mã ngẫu nhiên (cùng lúc vào/ra thị trường, cùng số mã, cùng cách chia tỷ trọng). Qua mọi gate thì mới mở holdout, đúng một lần.
   - **Trượt:** ghi `REJECTED`, giữ nguyên holdout. App chỉ hiện phần mô tả thị trường, kèm nhãn, không gọi là tín hiệu.
   - **Đã thấy trước:** VNINDEX và vài mã (FPT, VCB, HPG…) ở mức giá đầu/cuối lịch sử khi thử API; chưa xem kết quả chiến lược nào.
+
+- **D-14 (2027-01-01, bạn yêu cầu "nghiên cứu xây dựng thuật toán"; khai báo trước khi mở dữ liệu 2020–2026):** chiến lược `vn_leaders` v1.0.0, cấu hình ở `configs/vn_leaders.yaml`.
+  - **Cách tìm ra:** chỉ dùng dữ liệu đến hết 2019. Đã thử khoảng 27 yếu tố (17 yếu tố giá, 6 yếu tố báo cáo tài chính với độ trễ 90 ngày, 5 cách ghép), 11 luật chọn thời điểm trên VNINDEX 2003–2019, và khoảng 110 phiên bản danh mục. Vì thử nhiều nên số liệu development **không phải bằng chứng**.
+  - **Giả thuyết:** (1) cổ phiếu ít biến động bị định giá thấp vì nhà đầu tư cá nhân trả giá cao cho cổ phiếu kiểu xổ số; (2) cổ phiếu gần đỉnh 1 năm đi tiếp vì người giữ bán lời quá sớm. Hỏng khi dòng tiền chạy theo cổ phiếu đầu cơ, hoặc khi thị trường đảo chiều rất nhanh.
+  - **Luật:** close phiên đầu tuần, trong tối đa 100 mã HOSE có giá trị giao dịch ≥ 10 tỷ/phiên; điểm = trung bình hai thứ hạng phần trăm (độ biến động 250 phiên thấp, giá so với đỉnh 250 phiên cao). Giữ 10 mã, tỷ trọng đều; mã đang giữ chỉ bị bán khi rơi khỏi top 15. VNINDEX dưới trung bình 50 phiên thì chỉ đầu tư 50%. Khớp lệnh và chi phí như D-13.
+  - **Đã loại ở development, có lý do:** P/E và P/B rẻ (thua), lọc SMA200 (chỉ tốt trước 2008), ngưỡng khoảng cách tới đỉnh (kết quả lộn xộn), cân lại theo tháng (kết quả phụ thuộc ngày, 10–20%/năm).
+  - **Gate validation (2020-01 → 2023-06, một lần):** lãi; Sharpe hơn giỏ đều và hơn VNINDEX cộng 2% cổ tức; bootstrap P ≤ 0,10; phân vị ≥ 95 so với 1.000 danh mục chọn mã ngẫu nhiên cùng mức đầu tư; DD ≤ 35%; chi phí ≤ 25%; ≥ 80% trong 24 luật lân cận và ≥ 4/5 ngày trong tuần cũng hơn giỏ đều.
+  - **Gate holdout (2023-07 → 2026-12, một lần, chỉ khi qua validation):** lãi; Sharpe hơn cả hai benchmark; phân vị ≥ 90; DD ≤ 35%. Gộp 7 năm: bootstrap P ≤ 0,05 và xác suất Sharpe thật > 0 là ≥ 0,95.
+  - **Khác D-13:** bỏ PBO và DSR theo lưới. Hai số này phạt việc chọn cấu hình tốt nhất trên chính dữ liệu kiểm định; ở đây chỉ một cấu hình được kiểm, trên dữ liệu chưa dùng để chọn. Thay bằng yêu cầu các luật lân cận cũng phải đạt.
+  - **Đã thấy trước:** màn hình phân tích của app cho biết VNINDEX 12 tháng gần nhất và vài mã mạnh/yếu cuối 2026, nên holdout không hoàn toàn "mù".
+  - **Trượt thì** ghi `REJECTED` và không sửa luật rồi chạy lại trên cùng dữ liệu.
+
+- **D-15 (2027-01-01; khai báo trước khi mở 2023-07 → 2026-12):** chiến lược `vn_blend` v1.0.0, cấu hình ở `configs/vn_blend.yaml`. Đây là **giả thuyết thứ ba** cho cổ phiếu VN, sau khi D-13 và D-14 trượt.
+  - **Dữ liệu thiết kế:** 2014-06-30 → 2023-06-30, gồm cả giai đoạn validation mà D-14 đã trượt. Giai đoạn đó vì vậy không còn là bằng chứng cho chiến lược này.
+  - **Bài học từ D-14:** từng yếu tố đơn lẻ đều có lúc gãy. Ít biến động thua nặng trong sóng 2020–2021 nhưng thắng lớn khi sập 2022; lợi nhuận tăng + đà giá thì ngược lại.
+  - **Luật:** như D-14, nhưng điểm = trung bình ba nhóm: (1) lợi nhuận quý tăng so với cùng kỳ, chia vốn chủ sở hữu, chỉ dùng sau khi quý kết thúc 90 ngày; (2) xu hướng: gần đỉnh 250 phiên và tăng đều trong 120 phiên; (3) ít biến động.
+  - **Đã thử thêm** khoảng 19 yếu tố, 8 cách ghép và 50 lần mô phỏng trên dữ liệu thiết kế.
+  - **Kiểm cuối, đúng một lần:** lãi; Sharpe hơn VNINDEX cộng cổ tức và hơn giỏ đều; bootstrap so với VNINDEX P ≤ 0,20; phân vị ≥ 90 so với ngẫu nhiên; DD ≤ 35%; chi phí ≤ 30%; ≥ 80% luật lân cận và ≥ 4/5 ngày trong tuần hơn VNINDEX.
+  - **Ngưỡng bootstrap 0,20 là lỏng**, vì 3,5 năm quá ngắn để đạt mức chặt hơn. Do đó qua được cũng chỉ là `PAPER_CANDIDATE`, không phải đã chứng minh có lãi.
+  - **Đã thấy trước:** VNINDEX 12 tháng gần nhất và vài mã mạnh/yếu cuối 2026 (màn hình app).
+  - **Trượt thì** ghi `REJECTED`. Khi đó không còn dữ liệu VN sạch nào; mọi ý tưởng sau chỉ kiểm được bằng paper.
 
 ### Ghi chú kỹ thuật
 - **N-01:** Code dựng ngay tại gốc repo (`src/quant_trading`, `configs/`, `tests/`), không có thư mục con `quant-trading/`.

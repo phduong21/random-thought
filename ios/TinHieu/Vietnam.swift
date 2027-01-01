@@ -3,6 +3,7 @@ import SwiftUI
 
 struct VietnamView: View {
     @Environment(Store.self) private var store
+    let open: () -> Void
 
     var body: some View {
         if let vn = store.data?.vn { content(vn) } else {
@@ -25,7 +26,7 @@ struct VietnamView: View {
         VStack(spacing: 12) {
             Notice()
             if vn.isOld { NoteBox { Text("Số liệu này đã cũ hơn 5 ngày.") } }
-            NoteBox { Text("\(Text("Chỉ mô tả thị trường, không phải tín hiệu mua bán.").bold()) \(vn.research.text)") }
+            if let paper = vn.paper { PaperCard(paper: paper, open: open) }
             Heading(title: "Sức khỏe thị trường", note: "\(vn.breadth.stocks) mã giao dịch nhiều nhất trên HOSE")
             health(vn)
             Heading(title: "Khỏe nhất 6 tháng qua")
@@ -101,7 +102,7 @@ struct StockRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(stock.code).fontWeight(.heavy)
-                Text(stock.name.replacingOccurrences(of: #"^(Công ty|Ngân hàng|Tập đoàn).*?(Cổ phần|cổ phần|TNHH) "#, with: "", options: .regularExpression))
+                Text(stock.name.shortCompany)
                     .font(.footnote).foregroundStyle(Color.mute).lineLimit(1)
                 Text("Giá \(Fmt.money(stock.close * 1000))đ · \(Fmt.money(stock.valueBn)) tỷ/phiên").font(.footnote).foregroundStyle(Color.mute)
             }
@@ -111,5 +112,141 @@ struct StockRow: View {
                 Text("1 tháng \(Fmt.pct(stock.r20))").font(.footnote).foregroundStyle(Color.mute)
             }.monospacedDigit()
         }.accessibilityElement(children: .combine)
+    }
+}
+
+/// This week's job for the VN paper portfolio, on the first screen.
+struct PaperCard: View {
+    let paper: VnPaper
+    let open: () -> Void
+
+    private var title: String {
+        guard let review = paper.review else { return "Mèo chọn cổ phiếu lần đầu vào \(paper.nextReview.vnDay)" }
+        if review.filled { return "Tuần này đã chọn xong" }
+        return review.moves.isEmpty ? "Tuần này giữ nguyên danh mục" : "\(review.moves.count) thay đổi cho phiên tới"
+    }
+
+    var body: some View {
+        Button(action: open) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).fontWeight(.heavy)
+                    Text("Tiền ảo, chỉ quan sát · xem lại \(paper.nextReview.vnDay)").font(.footnote)
+                }
+                Spacer()
+                Text(Fmt.pct(paper.returnSinceStart)).fontWeight(.heavy).monospacedDigit()
+            }
+            .multilineTextAlignment(.leading).foregroundStyle(Color.cocoa).padding(18)
+            .background(Color.sun, in: .rect(cornerRadius: 26, style: .continuous))
+        }.buttonStyle(.plain).padding(.top, 14)
+    }
+}
+
+/// The picks: what is held, what to change, and why each stock ranks where it does.
+struct VnPicksView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if let vn = store.data?.vn, let paper = vn.paper { content(paper, vn.asof) } else {
+            Hero { Title("Chưa có danh mục VN"); Cat(mood: .lost).frame(maxWidth: 340).frame(maxWidth: .infinity) }
+        }
+    }
+
+    @ViewBuilder private func content(_ p: VnPaper, _ asof: String) -> some View {
+        Hero {
+            Title(p.holdings.isEmpty ? "Chưa mua gì, chọn lần đầu \(p.nextReview.vnDay)" : "Đang giữ \(p.holdings.count) mã, \(Fmt.share(p.cashShare)) tiền mặt")
+            Text("Mèo xem lại mỗi tuần một lần" + (p.weakMarket ? ". VNINDEX đang yếu nên chỉ dùng nửa vốn." : "."))
+            Cat(mood: p.review.map { !$0.filled && !$0.moves.isEmpty } == true ? .alert : p.holdings.isEmpty ? .sleep : .happy)
+                .frame(maxWidth: 300).frame(maxWidth: .infinity)
+        }
+        VStack(spacing: 12) {
+            Notice()
+            NoteBox { Text("\(Text("Chỉ quan sát, đã trượt lần kiểm cuối.").bold()) \(p.result.text)") }
+            if let review = p.review, !review.moves.isEmpty { moves(review) }
+            if !p.holdings.isEmpty { holdings(p.holdings) }
+            Heading(title: p.holdings.isEmpty ? "Nếu chọn hôm nay" : "Xếp hạng hiện tại",
+                    note: "Top \(p.ranking.count) trong \(p.universe) mã, theo giá ngày \(asof.vnDay). 10 mã đầu được mua; mã đang giữ chỉ bán khi rớt khỏi top 15.")
+            ForEach(Array(p.ranking.enumerated()), id: \.element.id) { n, pick in PickCard(place: n + 1, pick: pick) }
+            Heading(title: "Kết quả từ \(p.start.vnDay)")
+            VStack(spacing: 12) {
+                result("Thuật toán", p.returnSinceStart)
+                Divider().overlay(Color.line)
+                result("VNINDEX", p.indexReturn)
+                Divider().overlay(Color.line)
+                LabeledContent("Vốn ảo") { Text("\(Fmt.money(p.equity / 1e6)) triệu").fontWeight(.heavy).foregroundStyle(Color.ink) }
+            }.monospacedDigit().card()
+        }.padding(.horizontal, 20)
+    }
+
+    private func result(_ name: String, _ value: Double) -> some View {
+        LabeledContent(name) { Text(Fmt.pct(value, 2)).fontWeight(.heavy).foregroundStyle(Color.signed(value)) }
+    }
+
+    @ViewBuilder private func moves(_ review: VnPaper.Review) -> some View {
+        Heading(title: review.filled ? "Đã đổi tuần này" : "Việc của phiên tới", note: "Quyết định sau phiên \(review.date.vnDay)")
+        VStack(spacing: 12) {
+            ForEach(review.moves) { m in
+                if m.id != review.moves.first?.id { Divider().overlay(Color.line) }
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text("\(m.verb) \(m.code)").fontWeight(.heavy)
+                        Text(m.name.shortCompany).font(.footnote).foregroundStyle(Color.mute).lineLimit(1)
+                    }
+                    Spacer()
+                    Text("\(Fmt.share(m.before)) → \(Text(Fmt.share(m.target)).bold())").monospacedDigit()
+                }
+            }
+        }.card()
+    }
+
+    @ViewBuilder private func holdings(_ list: [VnPaper.Holding]) -> some View {
+        Heading(title: "Đang giữ")
+        VStack(spacing: 12) {
+            ForEach(list) { h in
+                if h.id != list.first?.id { Divider().overlay(Color.line) }
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(h.code).fontWeight(.heavy)
+                        Text(h.name.shortCompany).font(.footnote).foregroundStyle(Color.mute).lineLimit(1)
+                    }
+                    Spacer()
+                    Text(Fmt.share(h.weight)).fontWeight(.bold).monospacedDigit()
+                }
+            }
+        }.card()
+    }
+}
+
+struct PickCard: View {
+    let place: Int
+    let pick: VnPaper.Pick
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text("\(place)").font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(place <= 10 ? Color.cocoa : Color.mute)
+                    .frame(width: 38, height: 38).background(place <= 10 ? Color.sun : Color.soft, in: .circle)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(pick.code).font(.title3.weight(.heavy))
+                    Text(pick.name.shortCompany).font(.footnote).foregroundStyle(Color.mute).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text("\(Fmt.money(pick.close * 1000))đ").fontWeight(.bold).monospacedDigit()
+            }
+            HStack(spacing: 10) {
+                bar("Lợi nhuận tăng", pick.growth); bar("Xu hướng", pick.trend); bar("Ít biến động", pick.calm)
+            }
+        }.card()
+    }
+
+    private func bar(_ name: String, _ value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.soft)
+                    Capsule().fill(Color.ginger).frame(width: g.size.width * value)
+                }
+            }.frame(height: 9)
+            Text(name).font(.caption).foregroundStyle(Color.mute).lineLimit(1).minimumScaleFactor(0.8)
+        }.accessibilityElement().accessibilityLabel("\(name): hơn \(Int(value * 100))% số mã")
     }
 }
