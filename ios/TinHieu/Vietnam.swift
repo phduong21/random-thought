@@ -135,7 +135,7 @@ struct PaperCard: View {
                     Text("Thuật toán xem lại \(paper.nextReview.vnDay)").font(.footnote)
                 }
                 Spacer()
-                Text(Fmt.pct(paper.returnSinceStart)).fontWeight(.heavy).monospacedDigit()
+                Image(systemName: "chevron.right").fontWeight(.bold)
             }
             .multilineTextAlignment(.leading).foregroundStyle(Color.cocoa).padding(18)
             .background(Color.sun, in: .rect(cornerRadius: 26, style: .continuous))
@@ -155,7 +155,7 @@ struct VnPicksView: View {
 
     @ViewBuilder private func content(_ p: VnPaper, _ asof: String) -> some View {
         Hero {
-            Title(p.holdings.isEmpty ? "Chưa mua gì, chọn lần đầu \(p.nextReview.vnDay)" : "Đang giữ \(p.holdings.count) mã, \(Fmt.share(p.cashShare)) tiền mặt")
+            Title(p.holdings.isEmpty ? "Chưa mua gì, chọn lần đầu \(p.nextReview.vnDay)" : "Thuật toán chọn \(p.holdings.count) mã, \(Fmt.share(p.cashShare)) tiền mặt")
             Text("Mèo xem lại mỗi tuần một lần" + (p.weakMarket ? ". VNINDEX đang yếu nên chỉ dùng nửa vốn." : "."))
             Cat(mood: p.review.map { !$0.filled && !$0.moves.isEmpty } == true ? .alert : p.holdings.isEmpty ? .sleep : .happy)
                 .frame(maxWidth: 300).frame(maxWidth: .infinity)
@@ -173,8 +173,6 @@ struct VnPicksView: View {
                 result("Thuật toán", p.returnSinceStart)
                 Divider().overlay(Color.line)
                 result("VNINDEX", p.indexReturn)
-                Divider().overlay(Color.line)
-                LabeledContent("Tài khoản mẫu 200 triệu, nay còn") { Text("\(Fmt.money(p.equity / 1e6)) triệu").fontWeight(.heavy).foregroundStyle(Color.ink) }
             }.monospacedDigit().card()
         }.padding(.horizontal, 20)
     }
@@ -201,7 +199,7 @@ struct VnPicksView: View {
     }
 
     @ViewBuilder private func holdings(_ list: [VnPaper.Holding]) -> some View {
-        Heading(title: "Đang giữ")
+        Heading(title: "Thuật toán đang giữ")
         VStack(spacing: 12) {
             ForEach(list) { h in
                 if h.id != list.first?.id { Divider().overlay(Color.line) }

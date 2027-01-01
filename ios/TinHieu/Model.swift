@@ -88,24 +88,17 @@ extension String {
 
 struct Account: Codable, Identifiable, Hashable {
     var account, label, role: String
-    var kind: String?
     var symbols: [String]
     var evidenceNote: String?
     var paperStartUtc: String?
     var nextCloseUtc: String?
-    var nextRebalanceUtc: String?
     var equity, cash, returnPct, drawdownPct: Double
     var benchmarkReturnPct: Double?
-    var btcReturnPct: Double?
     var curve: [Point]
     var symbolsState: [SymbolState]
     var trades: [ModelTrade]?
-    var orders: [Order]?
-    var holdings: [Holding]?
-    var lastRebalance: Rebalance?
 
     var id: String { account }
-    var isPortfolio: Bool { kind == "portfolio" }
     var isCandidate: Bool { role == "candidate" }
 }
 
@@ -145,25 +138,6 @@ struct Condition: Codable, Hashable { var label: String; var ok: Bool }
 struct ModelTrade: Codable, Hashable {
     var t, symbol, side, status, text: String
     var price, notional, pnl: Double?
-}
-
-struct Order: Codable, Hashable {
-    var timeUtc, symbol, side, reason: String
-    var fillPrice, notional: Double
-}
-
-struct Holding: Codable, Hashable { var symbol: String; var weight: Double? }
-
-struct Rebalance: Codable, Hashable {
-    var t: String
-    var filled: Bool
-    var rows: [Row]
-    struct Row: Codable, Hashable, Identifiable {
-        var symbol, reason: String
-        var target, before: Double
-        var trade: Bool
-        var id: String { symbol }
-    }
 }
 
 // MARK: - Formatting

@@ -11,7 +11,7 @@ struct TinHieuApp: App {
     }
 }
 
-enum Tab: String { case today, mix, book, account }
+enum Tab: String { case today, book, account }
 enum Market: String { case crypto, vn }
 
 struct RootView: View {
@@ -21,16 +21,14 @@ struct RootView: View {
     @State private var tab = Tab(rawValue: ProcessInfo.processInfo.environment["TAB"] ?? "") ?? .today
     @State private var settings = false
     @AppStorage("market") private var market = Market.crypto
-    @AppStorage("account") private var chosen = ""
 
     var body: some View {
         TabView(selection: $tab) {
-            screen { TodayView(tab: $tab, chosen: $chosen) } vn: { VietnamView { tab = .mix } }
+            screen { TodayView() } vn: { VietnamView { tab = .account } }
                 .tabItem { Label("Hôm nay", systemImage: "calendar") }.tag(Tab.today)
-            screen { MixView() } vn: { VnPicksView() }.tabItem { Label("Danh mục", systemImage: "chart.pie.fill") }.tag(Tab.mix)
             screen { BookView(vn: false) } vn: { BookView(vn: true) }
                 .tabItem { Label("Sổ của tôi", systemImage: "book.closed.fill") }.tag(Tab.book)
-            screen { AccountView(chosen: $chosen) } vn: { VnPicksView() }
+            screen { AccountView() } vn: { VnPicksView() }
                 .tabItem { Label("Thuật toán", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.account)
         }
         .tint(Color.pin)
