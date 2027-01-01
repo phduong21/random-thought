@@ -9,13 +9,15 @@
 
 - **Mục tiêu:** Xây engine Python tái lập được và kiểm toán được cho BTC/USDT và ETH/USDT (spot, long-only, swing) trên khung `1h` và `4h`. Engine tự thu thập và kiểm tra dữ liệu, tính indicator, sinh quyết định `BUY / HOLD / EXIT / NO_TRADE` có giải thích, qua risk engine độc lập, backtest có phí và slippage, đánh giá ngoài mẫu và walk-forward, rồi chạy paper trading. Mục tiêu là có **bằng chứng** chiến lược có edge hay không. Nhãn `REJECTED` hoặc `INSUFFICIENT_EVIDENCE` là kết quả hợp lệ.
 - **Giai đoạn hiện tại:** V1 đã nghiệm thu (Definition of Done có bằng chứng trong README). Chỉ còn giai đoạn **quan sát paper trading** (Giai đoạn 9).
-- **Tiến độ:** **127 / 133 task** đã xác minh hoàn thành, **≈ 95%**.
+- **Tiến độ:** **147 / 154 task** đã xác minh hoàn thành, **≈ 95%**.
 - **Task tiếp theo:** **P9.9** — Paper chạy 24/7 trên Railway (Singapore) từ 2026-10-16, tại https://paper-production-12bf.up.railway.app. Cần quan sát 4–8 tuần, đến khoảng 2026-11-13 → 2026-12-11, rồi làm review P9.10.
+- **Danh mục nến ngày (GĐ 15–19, 2026-10-20):** TSMOM + XSMOM gộp risk parity trên top 10 coin thanh khoản, cân lại hằng tuần. **Validation `REJECTED`**: qua DSR, Sharpe hơn giỏ đều, DD thấp hơn hẳn và hơn danh mục ngẫu nhiên; nhưng trượt PBO 0,32, bootstrap 0,28 và tháng tăng. Pseudo-OOS: −5,4% (giỏ đều −49%, BTC −20%). Đang chạy paper dạng **quan sát** (D-12).
+- **Strategy C 1h (GĐ 14):** `REJECTED` ở validation, cổng gộp P(≤ 0) = 0,99; không có tài khoản paper.
 - **Đo lại A 4h (GĐ 13, 2026-10-16):** trên holdout, điểm vào breakout của A **không tốt hơn vào lệnh ngẫu nhiên** (phân vị 54). Phần lãi nhỏ đến từ bộ lọc xu hướng và cách thoát lệnh. Cả 3 biến thể (giỏ 7 coin, lọc BTC, thoát chandelier) đều `REJECTED` trên holdout sạch của 7 coin.
 - **Mở rộng coin (GĐ 12, 2026-10-16):** thử đúng luật A 4h trên 7 coin chọn theo luật khai báo trước. **Cả 7 đều `REJECTED` ở validation**, nên không coin nào được thêm vào paper (xem C).
 - **Kết quả nghiên cứu hiện tại** (`uv run quant-trading research-summary`): chỉ còn **1/19 cấu hình** đạt `PAPER_CANDIDATE` là Strategy A 4h, danh mục chung BTC+ETH, và **bằng chứng rất yếu**: bootstrap trên holdout cho P(expectancy ≤ 0) = 36%. Không có chiến lược nào được chứng minh là có lợi nhuận.
 - **Đang bị chặn:** không có. P9.9 chỉ cần thời gian quan sát. Railway project `random-thought-paper`, service `paper`, volume `paper-volume` gắn tại `/data`. Cập nhật code bằng `railway up --service paper` trong thư mục repo; dữ liệu trên volume được giữ nguyên.
-- **Cập nhật lần cuối:** 2026-10-16 (bước 0 trước GĐ 14)
+- **Cập nhật lần cuối:** 2026-10-20 (GĐ 15–19: danh mục nến ngày)
 
 ### Quy tắc đánh dấu
 - `[ ]` là chưa xong, kể cả đang làm dở, đang lỗi hoặc chưa test được (có thể kèm ghi chú ngắn). `[x]` là đã xong **và đã xác minh** theo tiêu chí `→` của task.
@@ -226,17 +228,50 @@ Mục tiêu: biết điểm vào lệnh của A có giá trị thật không (ư
 - [x] **P13.7** Đóng băng rồi chạy V1–V3 (development, validation để tham khảo; holdout một lần) và ghi nhãn. → Report thật.
 - [x] **P13.8** Cập nhật plan 1h (Strategy C) theo kết quả GĐ 13. Chưa viết code. → Plan đã sửa. *(Bản 2 của plan: bỏ `min_atr_pct`; không lọc theo BTC; giữ cả hai luật tập trung lợi nhuận; dùng block bootstrap theo tháng với P ≤ 0,05; thêm tiêu chí "hơn vào lệnh ngẫu nhiên"; cổng gộp theo tháng; holdout chính trên 5 coin sạch; ghi trước tiêu chí paper. Sẽ ghi thành D-11 khi được phép code.)*
 
-### Giai đoạn 14 — Strategy C `trend_pullback` khung 1h (6/9)
+### Giai đoạn 14 — Strategy C `trend_pullback` khung 1h (8/9)
 Mục tiêu: một điểm vào lệnh 1h mới, kiểm định bằng tiêu chí riêng cho 1h và phải hơn vào lệnh ngẫu nhiên. Thiết kế, gate và quy trình ở D-11 (ghi trước khi viết code).
 - [x] **P14.1** Ghi D-11 **trước** khi viết code của C. → Thời điểm ghi sớm hơn mọi code/experiment của C. *(D-11 ghi vào ledger `STRATEGY_PREREGISTRATION` lúc 17:21:40 UTC, trước mọi code của C; phần bổ sung ma trận robustness ghi lúc 17:4x UTC, trước mọi run)*
 - [x] **P14.2** Config, feature (RSI3, min RSI trong cửa sổ setup, bối cảnh 4h as-of), chiến lược C, reason code. → Unit test cho từng luật; test leakage (nến tương lai, nến 4h đang hình thành). *(11 test luật + 2 test leakage + 2 integration; warm-up 2.000 nến 1h)*
 - [x] **P14.3** Benchmark vào lệnh ngẫu nhiên cho C (giữ bộ lọc 4h, stop và cách thoát; hiệu chỉnh `p` lặp tới khi số lệnh lệch ≤ 5%). → Unit + integration test. *(`RandomEntryPullback`; hiệu chỉnh `p` lặp; tuần tự và song song cho kết quả giống hệt)*
 - [x] **P14.4** Gate riêng cho C: gate validation từng coin, cổng gộp theo tháng, kiểm tra holdout sạch trên 5 coin, gate holdout từng ứng viên. Protocol v2 đóng băng **trước** validation. → Test cho từng nhãn; protocol v2 vẫn giữ nguyên phần v1. *(Protocol v2 `841de8a0…` đóng băng lúc 17:37:09 UTC, trước mọi run validation của C. Đã đối chiếu với ledger: phần v1 không đổi gì, gồm gate, baseline A/B và biến thể A/B)*
 - [x] **P14.5** Development (in-sample) cho 14 coin và BTC+ETH chung, kèm chẩn đoán; tối đa 2 lần sửa, chỉ dựa trên development. → Report thật. *(v0.1.0 → v0.2.0: đổi `max_holding_bars` 72 → 240, lần sửa 1; không dùng lần sửa 2. Số liệu ở mục C.)*
-- [ ] **P14.6** Validation cho 14 coin, cổng gộp, đóng băng danh sách ứng viên. → Report thật.
-- [ ] **P14.7** Holdout: kiểm tra sạch trên ETC, TRX, DOT, ATOM, LINK, rồi chạy mỗi ứng viên đúng một lần. → Report thật.
+- [x] **P14.6** Validation cho 14 coin, cổng gộp, đóng băng danh sách ứng viên. → Report thật. *(10 `REJECTED`, 4 `INSUFFICIENT_EVIDENCE`; cổng gộp P(≤ 0) = 0,9946 > 0,10 → trượt; `CANDIDATE_CONFIG` `validation-v3-pullback` `bafcd455…`: không có ứng viên)*
+- [ ] **P14.7** Holdout: kiểm tra sạch trên ETC, TRX, DOT, ATOM, LINK, rồi chạy mỗi ứng viên đúng một lần. → Report thật. *(**Bỏ qua** theo quyết định của bạn ngày 2026-10-20: không có ứng viên, giữ holdout của 5 coin sạch chưa bị đụng. Lệch so với D-11, ghi ở D-12.)*
 - [x] **P14.8** Paper chạy được C: đồng bộ nến 4h làm bối cảnh, cache feature, dashboard giải thích theo từng chiến lược. → Test: paper khớp backtest của C. *(Paper đồng bộ thêm nến 4h; cache feature; đối chiếu paper với backtest của C: 0 quyết định lệch, 0 lệnh lệch; dashboard có giải thích riêng cho C và hiện khung của từng tài khoản. Chưa deploy.)*
-- [ ] **P14.9** Đưa coin đạt lên paper và deploy; nếu không coin nào đạt thì ghi kết quả và hỏi bạn. → Deploy SUCCESS hoặc ghi nhận REJECTED.
+- [x] **P14.9** Đưa coin đạt lên paper và deploy; nếu không coin nào đạt thì ghi kết quả và hỏi bạn. → Deploy SUCCESS hoặc ghi nhận REJECTED. *(Ghi nhận REJECTED; bạn chọn chuyển sang danh mục GĐ 15–19. Không có tài khoản C trên paper.)*
+
+### Giai đoạn 15 — Dữ liệu nến ngày cho danh mục, chỉ API công khai (4/4) ✅
+Thiết kế và gate ở D-12 (ghi trước code).
+- [x] **P15.1** Ghi D-12 (mục 0–4 của plan) và freeze vào ledger trước code. → Timestamp sớm hơn mọi code/run. *(`STRATEGY_PREREGISTRATION` `38256173…` lúc 16:13:58 UTC, gồm cả văn bản D-12 và `configs/portfolio.yaml`; chưa có dòng code danh mục nào)*
+- [x] **P15.2** Kho nến ngày riêng có quote volume (`data/panel/`); sync 1d cho các cặp USDT đang giao dịch. → Manifest thật; dữ liệu cũ đọc lại vẫn đúng. *(Pool `PORTFOLIO_POOL`: 495 cặp; 560.202 nến; manifest `4c5215450b43161f`: 492 ACCEPTED, 3 REJECTED (CVC, FTT, LUNA). Kho nến cũ không bị đụng; test regression và account `…945247253b10` không đổi.)*
+- [x] **P15.3** Lịch sử funding rate qua API. → Có test với adapter giả; dữ liệu thật đã validate. *(215 coin từng ở U3, 208 có perp; 1.135.853 dòng; thời gian tăng dần, không trùng, |funding| ≤ 5%)*
+- [x] **P15.4** Universe point-in-time và luật stablecoin mới. → Test: không dùng dữ liệu sau `t`. *(Test: sửa mọi nến sau `t` và thêm coin niêm yết sau `t` thì U1/U2/U3 tại ≤ `t` không đổi)*
+
+### Giai đoạn 16 — Công cụ cấp quỹ (4/4) ✅
+- [x] **P16.1** `backtest/rebalance.py` và mở rộng `Portfolio` (mua thêm / bán một phần). → Test kế toán, next-open, buffer, giới hạn, breaker; reconcile.
+- [x] **P16.2** `LiquidityCostModel`. → Test chi phí đơn điệu; stress.
+- [x] **P16.3** `evaluation/overfitting.py`: DSR, PBO/CSCV, block bootstrap theo tuần. → Test với số liệu tính tay và chuỗi ngẫu nhiên đã biết đáp án. *(DSR khớp ví dụ của bài báo: SR0 = 0,1132, DSR = 0,9004; PBO ≈ 0,5 trên nhiễu, = 0 khi có tín hiệu cài sẵn)*
+- [x] **P16.4** Benchmark danh mục ngẫu nhiên và các benchmark cố định. → Test tái lập; chạy tuần tự và song song cho kết quả giống hệt.
+
+### Giai đoạn 17 — Chiến lược danh mục (2/2) ✅
+- [x] **P17.1** Tín hiệu S1, S2, S3 và hàm gộp risk parity. → Test công thức tính tay và test leakage.
+- [x] **P17.2** Development trên U1/U2/U3 cùng chẩn đoán (tối đa 2 lần sửa). → Report thật. *(Không dùng lần sửa nào; số liệu ở C)*
+
+### Giai đoạn 18 — Kiểm định danh mục (2/2) ✅
+- [x] **P18.1** Đóng băng protocol danh mục (lưới, gate, mốc chia); chạy validation một lần; PBO/DSR. → Report và nhãn thật. *(`PORTFOLIO_PROTOCOL` `858d6cd6…` lúc 16:41:44 UTC; P và P+S3 đều `REJECTED`)*
+- [x] **P18.2** Pseudo-OOS, kiểm survivorship, so sánh với A 4h. → Report thật.
+
+### Giai đoạn 19 — Paper danh mục và dashboard (3/3) ✅
+- [x] **P19.1** Paper loại `portfolio`, kèm migration store. → Test: paper khớp backtest; restart không trùng.
+- [x] **P19.2** Dashboard tab "Danh mục". → Test và xem trên trình duyệt. *(Desktop và mobile 375px, không cuộn ngang)*
+- [x] **P19.3** Deploy. → Deploy SUCCESS. *(Railway `5e3fc38c` SUCCESS; live: `/healthz` 200, 14 tài khoản, cycle OK, không có alert, account danh mục `…a77d587f3b65` có mặt. Code chưa commit.)*
+
+### Giai đoạn 20 — App iPhone (PWA) và chứng khoán VN (1/4)
+Bạn chọn (2027-01-01): chỉ iPhone, giữ cả crypto và chứng khoán VN, làm giao diện trước.
+- [x] **P20.1** Giao diện app tại `/app` (3 mục: Hôm nay, Danh mục, Tài khoản; nút chuyển Crypto / Cổ phiếu VN), manifest, icon, service worker, API rút gọn `/app.json`. Chỉ đọc, không có nút đặt lệnh. → Test; xem trên trình duyệt ở 375px, sáng và tối. *(Gói dữ liệu 829 KB → 31 KB sau nén.)*
+- [ ] **P20.2** Chạy không cần server: GitHub Actions chạy `export-app` mỗi 4 giờ, đăng app tĩnh lên GitHub Pages (bạn chọn 2027-01-01, thay Railway). → Trang Pages mở được và cài được lên iPhone thật. *(Đã viết `.github/workflows/paper-app.yml`, lệnh `export-app`, biến `BINANCE_PUBLIC_API` để dùng `data-api.binance.vision`. Chạy từ thư mục trống: 60 giây, kết quả paper giống hệt bản cũ; trang tĩnh chạy đúng dưới `/random-thought/`, kể cả khi mất mạng. Chưa push. GitHub tự tắt lịch nếu repo công khai không có hoạt động trong 60 ngày.)*
+- [ ] **P20.3** Thông báo đẩy khi có tín hiệu của ứng viên hoặc đến kỳ cân lại. → Nhận được trên iPhone thật.
+- [ ] **P20.4** Chứng khoán VN khung ngày: nguồn dữ liệu, luật khớp lệnh, khai báo trước chiến lược rồi mới kiểm định. → D-13 và report thật. *(Mới thử API công khai: Entrade có VNINDEX từ 2000-07, FPT từ 2012-03; VNDirect có FPT từ 2013-01.)*
 
 ---
 
@@ -271,8 +306,49 @@ Mục tiêu: một điểm vào lệnh 1h mới, kiểm định bằng tiêu ch�
   - có cảnh báo khi dữ liệu stale hoặc fetch lỗi; nến sau gap bị chặn entry (`DATA_GAP`);
   - phát hiện DIVERGENCE và lỗi kế toán (alert CRITICAL); reset breaker thủ công được áp dụng đúng khi replay.
 - **Paper thật (một cycle thử):** sync Binance OK, dữ liệu không stale, đã tạo account `PAPER:trend_breakout:0.1.0:4h:BTC+ETH:945247253b10`. Paper bắt đầu sau nến đóng lúc 2026-10-15 16:00 UTC; chưa có decision nào vì chưa có nến mới đóng.
+- **2026-10-20 (GĐ 15–19, danh mục nến ngày; thiết kế D-12 khai báo trước):**
+  - `uv run pytest`: **453 passed** (37 test mới); `ruff check` và `ruff format --check` sạch.
+  - **Dữ liệu:** 495 cặp USDT; 492 qua cổng chất lượng; funding 208 perp. Universe trung bình: U2 9,4 coin, U3 24,1 coin.
+  - **Development 2018-01 → 2023-01 (in-sample, không phải bằng chứng):**
+
+    | Run | Lợi nhuận | CAGR | Vol | Sharpe | Max DD | Đầu tư TB |
+    |---|---:|---:|---:|---:|---:|---:|
+    | P U2 | +75,5% | 11,9% | 18,9% | 0,69 | −28,5% | 20% |
+    | P U1 (BTC+ETH) | +80,9% | 12,6% | 18,5% | 0,73 | −23,6% | 21% |
+    | P U3 | +36,3% | 6,4% | 17,5% | 0,44 | −34,3% | 18% |
+    | Giỏ đều U2 | −48,6% | −12,5% | 85% | 0,28 | −84,9% | 96% |
+    | BTC mua và giữ | +23,4% | 4,3% | 75% | 0,44 | −81,2% | 100% |
+    | Tiền mặt 4% | +21,7% | | | | | |
+
+    - Theo năm, P U2: 2018 −15%, 2019 +15%, 2020 +47%, 2021 +63%, 2022 −26%.
+    - Không dùng lần sửa nào.
+  - **Validation 2023-01 → 2024-12-14** (một lần; `PORTFOLIO_PROTOCOL` `858d6cd6…`; N = 49 cấu hình đã thử):
+
+    | Run | Lợi nhuận | Sharpe | Max DD | Chi phí / gộp |
+    |---|---:|---:|---:|---:|
+    | **P U2** | +84,0% | 1,65 | −19,1% | 3,9% |
+    | P+S3 U2 | +82,0% | 1,78 | −17,4% | 3,9% |
+    | P U2, slippage ×2 | +82,3% | 1,62 | −19,3% | 5,2% |
+    | Giỏ đều U2 | +341% | 1,49 | −45,3% | 1,4% |
+    | Giỏ theo thanh khoản U2 | +443% | 1,90 | −33,6% | |
+    | BTC mua và giữ | +509% | 2,14 | −26,2% | |
+    | Tiền mặt 4% | +8,0% | | | |
+
+    - **P → `REJECTED`.**
+      - Qua: DSR 0,953; Sharpe 1,65 > 1,49; DD 19% ≤ 60% × 45%; chi phí 3,9%; phân vị ngẫu nhiên 91,4; tháng giảm −4,9% so với −15,1%; Sharpe(U3) − Sharpe(U2) = −0,42.
+      - Trượt: **PBO 0,32** (cần < 0,20); **bootstrap P(hiệu Sharpe ≤ 0) = 0,28** (cần ≤ 0,10); **tháng tăng TB +7,0% so với +22,0%** của giỏ đều.
+    - **P+S3 → `REJECTED`** (cùng 3 lý do; bootstrap 0,17). So với P: P(Sharpe không hơn) = 0,18 > 0,10, nên **S3 không bật**.
+    - 36 cấu hình của lưới có Sharpe validation từ 1,12 đến 1,97 (trung vị 1,59). Danh mục ngẫu nhiên: p5 / p50 / p95 Sharpe = 0,93 / 1,33 / 1,72.
+    - Diễn giải: danh mục giảm rủi ro rất tốt (DD ≈ 40% của giỏ đều), nhưng chỉ đầu tư trung bình 30% vốn nên bỏ lỡ phần lớn đà tăng. Lợi thế về Sharpe nhỏ và không có ý nghĩa thống kê. PBO 0,32 cho thấy lưới tham số không ổn định.
+  - **Pseudo-OOS 2024-12-14 → 2026-10-15** (đã "biết", chỉ báo cáo; cùng cửa sổ với holdout của A):
+    - P U2 −5,4%, DD −27,3%; P U1 −8,8%; P U3 −24,8%.
+    - Cùng kỳ: giỏ đều U2 −48,7% (DD −64,6%), BTC −19,6% (DD −53%), A 4h BTC+ETH +3,75%, tiền mặt 4% +7,5%.
+    - Survivorship U3: 36/64 coin từng nắm giữ niêm yết từ 2021 trở đi, đóng góp −1.762 trên tổng −2.478 USDT.
+  - **Paper (P19.1):** tài khoản `PAPER:portfolio_tsmom_xsmom:0.1.0:1d:U2:a77d587f3b65`, role `observation`, mốc 2026-10-20 00:00 UTC. Lần cân lại đầu tiên: thứ Hai 2026-10-26. Tập 125 coin chốt lúc đóng băng.
+    - Test: paper khớp từng ngày với backtest; restart không trùng; xóa SQLite thì dựng lại giống hệt; nến bị sửa thì báo DIVERGENCE.
+    - Chạy thử cục bộ (state tạm, mốc 2026-08-03 chỉ để xem): 11 lần cân lại, 31 lệnh. Account BTC+ETH vẫn là `…945247253b10`.
 - **2026-10-16 (bước 0 trước GĐ 14, sửa vận hành theo review):**
-  - **Git:** commit baseline đầu tiên `7a5f380` (146 file; `data/`, `reports/`, `state/` không commit). Tên tác giả `phduong21` chỉ đặt trong cấu hình git của repo này. Các thay đổi của bước 0 **chưa commit**.
+  - **Git:** commit baseline đầu tiên `57d8f71` (mã cũ `7a5f380`; 2027-01-01 viết lại 3 commit đầu để đổi sang email ẩn của GitHub, nội dung không đổi; ledger vẫn ghi mã cũ) (146 file; `data/`, `reports/`, `state/` không commit). Tên tác giả `phduong21` chỉ đặt trong cấu hình git của repo này. Các thay đổi của bước 0 **chưa commit**.
   - **Watchdog và `/healthz` thật:**
     - Railway chỉ gọi healthcheck lúc deploy, không theo dõi liên tục (đã đối chiếu tài liệu của Railway).
     - Vì vậy tiến trình tự thoát khi luồng của vòng tự chạy chết, hoặc khi quá 45 phút không có tick nào (riêng lúc khởi động được chờ 20 phút). Railway sẽ khởi động lại theo `restartPolicy: ALWAYS`; replay idempotent nên không mất gì.
@@ -554,6 +630,70 @@ Mục tiêu: một điểm vào lệnh 1h mới, kiểm định bằng tiêu ch�
     - **Kịch bản chi phí:** slippage 5 / 10 / 20 bps.
     - **Walk-forward:** chọn tham số trong {baseline + các biến thể trên}, chỉ dựa trên cửa sổ train. Gate tính trên baseline.
 
+- **D-12 (2026-10-20, bạn duyệt plan GĐ 15–19 và nói "OK, xong deploy luôn"; khai báo trước khi viết code chiến lược hay chạy bất kỳ run danh mục nào):**
+  - **Phạm vi:** danh mục nến ngày, spot long/flat, không đòn bẩy, không bán khống. Dữ liệu chỉ lấy qua API công khai. Mọi tham số nằm trong `configs/portfolio.yaml`; file này được ghi vào ledger (`STRATEGY_PREREGISTRATION`) trước mọi code chiến lược.
+  - **Đóng GĐ 14:** C bị loại ở cổng gộp validation (P(≤ 0) = 0,9946, ngưỡng 0,10), không có ứng viên. Theo lựa chọn của bạn, **không chạy** bước kiểm tra holdout sạch P14.7, để giữ holdout của ETC/TRX/DOT/ATOM/LINK chưa bị đụng. Đây là một lệch so với D-11.
+  - **Dữ liệu (lệch có chủ đích so với plan):**
+    - Nến ngày kèm quote volume được lưu vào **kho riêng** `data/panel/`, không sửa schema nến cũ. Lý do: sửa schema sẽ đổi manifest và hash của mọi run cũ và của tài khoản paper đang chạy.
+    - Tập coin: danh sách mọi cặp spot `*/USDT` đang giao dịch tại thời điểm đóng băng (511 cặp), trừ `excluded_bases` của `universe.yaml`. Danh sách được ghi vào ledger.
+    - Funding: chỉ tải cho coin từng nằm trong U3 ở bất kỳ lần cân lại nào. Phạm vi này chỉ tính từ khối lượng, không dùng kết quả chiến lược. Perp được ghép theo `BASEUSDT`, nếu không có thì `1000BASEUSDT`.
+  - **Universe tại close `t`:**
+    - đủ ≥ 180 nến ngày đến `t` và có nến đóng đúng lúc `t`;
+    - ADV30 (trung bình quote volume 30 nến gần nhất) ≥ 5 triệu USDT;
+    - độ lệch chuẩn lợi nhuận ngày 30 ngày ≥ 0,5%/ngày (dưới mức này coi là stablecoin);
+    - xếp theo ADV30: U2 = top 10, U3 = top 30; U1 = BTC+ETH.
+  - **Tín hiệu** (tính ở close thứ Hai 00:00 UTC, khớp ở open ngay sau; σ quy năm theo √365):
+    - **S1:** điểm = trung bình 1[r20 > 0], 1[r60 > 0], 1[r120 > 0]; tỷ trọng thô = điểm / σ60.
+    - **S2:** xếp hạng theo close[t−1] / close[t−29] − 1. Giữ n = min(N, max(3, ⌈0,2·N⌉)) coin đứng đầu, chỉ coin có giá trị > 0; tỷ trọng thô = 1 / σ60.
+    - Mỗi sleeve được nhân hệ số để σ danh mục (theo hiệp phương sai 90 ngày) bằng 20%.
+    - **P = gộp risk parity:** a·σ_S1 = b·σ_S2 với a + b = 1. Sleeve nào toàn tiền mặt thì P = sleeve còn lại; cả hai trống thì giữ tiền mặt. Sau đó scale lại về σ 20%, cắt 25% mỗi coin, rồi cắt tổng ≤ 100% theo tỷ lệ.
+    - **S3 (biến thể bật/tắt):** F7 = funding trung bình 7 ngày. Nếu F7 > phân vị 90 của F7 hằng ngày trong 365 ngày trước (cần ≥ 180 giá trị) thì tỷ trọng coin × 0,5, phần cắt để tiền mặt. Coin không có perp thì không áp.
+    - Thiếu dữ liệu cho một feature thì coin đó bị loại khỏi sleeve tương ứng ở lần cân lại đó.
+  - **Khớp và chi phí:**
+    - Cân lại hằng tuần, hoặc 2 tuần một lần tính từ thứ Hai 2018-01-01. Bỏ lệnh khi |Δ tỷ trọng| < 2% vốn; lệnh đưa tỷ trọng về 0 luôn được thực hiện.
+    - Bán trước, mua sau. Lệnh mua được thu nhỏ theo tỷ lệ nếu thiếu tiền mặt; lệnh dưới 5 USDT bị bỏ.
+    - Chi phí: phí 10 bps; slippage = 5 bps + 10 bps·√(lệnh / ADV30), trần 50 bps. Kịch bản stress nhân đôi slippage.
+    - Khối lượng không làm tròn theo bước của sàn, vì `markets.yaml` không có filter cho hàng trăm coin; ảnh hưởng không đáng kể với vốn 10.000 USDT.
+    - **Breaker:** sụt 25% so với đỉnh vốn ngày thì về tiền mặt ở open hôm sau, đến lần cân lại kế tiếp. Lúc đó đỉnh được đặt lại bằng vốn hiện tại.
+    - Mỗi giai đoạn bắt đầu bằng tiền mặt 10.000 USDT.
+  - **Lưới biến thể:** full factorial 3 × 3 × 2 × 2 = **36 cấu hình**:
+    - S1 {10/30/60, **20/60/120**, 40/120/240};
+    - S2 {14, **28**, 56};
+    - cân lại {**tuần**, 2 tuần};
+    - σ {15%, **20%**}.
+    - Plan ghi N = 12 là tính nhầm; dùng 36 chặt hơn cho DSR. Gate tính trên baseline (giá trị in đậm); lưới chỉ dùng để đo overfit.
+  - **Mốc chia** (close time, khoảng (start, end]):
+    - development 2018-01-01 → 2023-01-01;
+    - validation 2023-01-01 → 2024-12-14;
+    - pseudo-OOS 2024-12-14 → 2026-10-15, chỉ báo cáo vì đã bị "biết";
+    - paper sau đó.
+  - **Gate** (U2, baseline P, validation, chi phí cơ bản; `PAPER_CANDIDATE` chỉ khi qua tất cả):
+    1. **DSR** ≥ 0,95. N = max(12, số cấu hình đã chạy của họ này trong ledger); V[SR] là phương sai Sharpe ngày của 36 cấu hình trên validation.
+    2. **PBO** < 0,20, bằng CSCV với S = 16 khối trên lợi nhuận ngày của 36 cấu hình, chạy liền một mạch development + validation.
+    3. Sharpe(P) > Sharpe(giỏ đều U2). Block bootstrap theo tuần trên hiệu Sharpe (5.000 lần): P(hiệu ≤ 0) ≤ 0,10. Plan ghi "lợi nhuận vượt trội"; ở đây chốt là **hiệu Sharpe** cho đúng mục tiêu "hơn sau điều chỉnh rủi ro".
+    4. Max DD ≤ 60% DD của giỏ đều U2, và ≤ 35%.
+    5. Chi phí (phí + slippage) ≤ 20% lợi nhuận gộp trước chi phí. Gộp ≤ 0 thì trượt.
+    6. Phân vị Sharpe so với 1.000 danh mục ngẫu nhiên ≥ 90. Danh mục ngẫu nhiên:
+       - cùng U2 và cùng lịch cân lại;
+       - tỷ trọng Dirichlet(1), cắt 25%;
+       - tổng đầu tư cố định bằng mức đầu tư trung bình của P;
+       - mỗi lần cân lại đổi tỷ trọng với xác suất q, hiệu chỉnh q để turnover trung bình bằng của P.
+    7. **Regime** (tháng của giỏ đều U2: > +5% là bull, < −5% là bear):
+       - lợi nhuận trung bình tháng bull của P ≥ của giỏ đều − 10 điểm %;
+       - lợi nhuận trung bình tháng bear của P > của giỏ đều.
+    8. **Survivorship:** Sharpe(U3) − Sharpe(U2) ≤ 0,5, nếu vượt thì nhãn là `INSUFFICIENT_EVIDENCE`. Cũng là `INSUFFICIENT_EVIDENCE` nếu dữ liệu bị loại hoặc có < 52 lần cân lại.
+  - **S3** chỉ được bật nếu P+S3 qua mọi gate **và** block bootstrap theo tuần cho P(Sharpe(P+S3) − Sharpe(P) ≤ 0) ≤ 0,10.
+  - **Quy trình:**
+    - Development được sửa tối đa 2 lần, mỗi lần ghi `STRATEGY_REVISION`.
+    - Đóng băng `PORTFOLIO_PROTOCOL`, rồi chạy validation đúng một lần cho phiên bản đóng băng.
+    - Pseudo-OOS và U1/U3 chỉ để báo cáo. So sánh với A 4h chỉ để tham khảo.
+  - **Paper:**
+    - **Qua gate:** role `candidate`, `paper_start_utc` riêng. Đánh giá sau ≥ 26 tuần:
+      - 0 lệch so với replay;
+      - lợi nhuận 26 tuần nằm trong khoảng p5–p95 của lợi nhuận 26 tuần cuốn chiếu ở development + validation.
+    - **Trượt gate:** theo lựa chọn trước đây của bạn ("nó cũng sẽ được action"), baseline P vẫn chạy paper với role `observation`, ghi rõ nhãn. Kết quả không dùng làm bằng chứng.
+    - Tập coin cho paper: coin từng nằm trong U3 ở bất kỳ lần cân lại nào của pseudo-OOS, chốt lúc đóng băng. Hạn chế: coin ngoài tập này nhảy thẳng vào top 10 trong vòng 6 tháng sẽ bị bỏ sót.
+
 ### Ghi chú kỹ thuật
 - **N-01:** Code dựng ngay tại gốc repo (`src/quant_trading`, `configs/`, `tests/`), không có thư mục con `quant-trading/`.
 - **N-02:** Chi tiết chiến lược ở §6.2 của requirements (EMA(20) exit, N=20, "RSI < 30") khác STRATEGY_SPEC (EMA 50/200 và 20/100, breakout 24/20, Donchian exit; Strategy B dùng thêm Bollinger). Dùng STRATEGY_SPEC, vì requirements tự dẫn chiếu sang spec.
@@ -643,4 +783,13 @@ Mục tiêu: một điểm vào lệnh 1h mới, kiểm định bằng tiêu ch�
   - Coin chưa có kết quả holdout nào của bất kỳ chiến lược nào: ETC, TRX, DOT, ATOM, LINK.
   - Benchmark ngẫu nhiên và các biến thể đều là phép đo, không đổi luật của A hay tài khoản paper đang chạy.
 - **N-36:** 12 tài khoản quan sát được thêm ngày 2026-10-16 nhưng vẫn dùng mốc chung 2026-10-15 16:00 UTC, nên có khoảng 1 ngày replay trước lúc chúng được thêm. Không đổi mốc của chúng, vì đổi thì sẽ bị chặn (`PAPER_START_CHANGED`). Từ nay mọi tài khoản mới phải đặt `paper_start_utc` riêng.
+- **N-37 (GĐ 15–19):**
+  - Kho `data/panel/` (nến ngày + quote volume) và `data/panel/funding/` tách khỏi kho nến cũ.
+  - Lệnh: `data sync-panel`, `data sync-funding`, `portfolio develop | freeze | validate | pseudo-oos`. Report ở `reports/portfolio/`.
+  - Validation danh mục chỉ chạy được một lần cho mỗi phiên bản protocol.
+  - Mã coin trong pool có thể không phải ASCII (một meme coin tên tiếng Trung từng vào top 30), nên paper dùng kiểu `PoolSymbol` riêng.
+  - Hạn chế:
+    - Funding của một số perp đổi chu kỳ (8h → 4h/1h), nên so sánh với phân vị của chính coin đó bị lệch nhẹ.
+    - Paper chỉ xếp hạng trong 125 coin đã chốt.
+    - Lệnh không làm tròn theo bước giá của sàn.
 - **N-17:** Quy ước timestamp: `close_time_utc = open_time_utc + timeframe` (biên mở). Close time của Binance (open + tf − 1 ms) không được dùng.

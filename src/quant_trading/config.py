@@ -21,6 +21,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 # Spot pairs quoted in USDT. Which ones a run may use is decided by the data/markets configs
 # and each strategy's eligibility list, not by this type.
 Symbol = Annotated[str, Field(pattern=r"^[A-Z0-9]{2,15}/USDT$")]
+# Portfolio pool: any Binance USDT spot base, including non-ASCII names (e.g. a Chinese meme
+# coin was in the top 30 by volume in 2025-2026).
+PoolSymbol = Annotated[str, Field(pattern=r"^[^/\s]{1,20}/USDT$")]
 DecisionTimeframe = Literal["1h", "4h"]
 Timeframe = Literal["1h", "4h", "1d"]  # 1d is only used as higher-timeframe context
 
@@ -406,6 +409,22 @@ class PaperStrategy(_Model):
     evidence_note: str | None = None
 
 
+class PaperPortfolio(_Model):
+    """A daily target-weight portfolio account (PROGRESS D-12, P19.1)."""
+
+    config_path: str
+    universe: str = "U2"
+    funding_overlay: bool = False
+    # coin pool synced and ranked in paper (frozen with the portfolio protocol)
+    symbols: list[PoolSymbol] = Field(min_length=1)
+    role: Literal["candidate", "observation"] = "observation"
+    label: str | None = None
+    paper_start_utc: datetime
+    evidence_note: str | None = None
+    # daily candles kept before the paper start: covers every trailing window (<= 372 days)
+    history_days: Annotated[int, Field(ge=400)] = 500
+
+
 def _require_utc(v: datetime | None) -> datetime | None:
     if v is not None and (v.tzinfo is None or v.utcoffset().total_seconds() != 0):
         raise ValueError("paper_start_utc must be an explicit UTC timestamp (suffix Z)")
@@ -425,6 +444,7 @@ class PaperConfig(_Model):
     paper_start_utc: datetime | None = None
     # Frozen candidates only (Phase 8). Each runs in its own isolated virtual account.
     strategies: list[PaperStrategy] = Field(default_factory=list)
+    portfolios: list[PaperPortfolio] = Field(default_factory=list)
 
     @field_validator("paper_start_utc")
     @classmethod
@@ -433,7 +453,7 @@ class PaperConfig(_Model):
 
     @model_validator(mode="after")
     def _account_starts_utc(self) -> PaperConfig:
-        for ps in self.strategies:
+        for ps in [*self.strategies, *self.portfolios]:
             _require_utc(ps.paper_start_utc)
         return self
 
@@ -592,6 +612,127 @@ class StrategyConfig(_Model):
             order = {"1h": 1, "4h": 4, "1d": 24}
             if order[htf] <= order[self.timeframe]:
                 raise ValueError("htf_timeframe must be higher than the decision timeframe")
+        return self
+
+
+# --------------------------------------------------------------------------------------
+# Systematic daily portfolio (PROGRESS D-12)
+# --------------------------------------------------------------------------------------
+
+
+class PortfolioUniverse(_Model):
+    min_history_days: PositiveInt
+    adv_window_days: PositiveInt
+    min_adv_usdt: Annotated[float, Field(ge=0.0)]
+    stable_vol_window_days: PositiveInt
+    stable_max_daily_vol: PositiveFloat
+    fixed_u1: list[Symbol] = Field(min_length=1)
+    top_n: dict[str, PositiveInt]
+    gate_universe: str
+
+    @model_validator(mode="after")
+    def _gate_known(self) -> PortfolioUniverse:
+        if self.gate_universe not in {"U1", *self.top_n}:
+            raise ValueError("gate_universe must be U1 or a key of top_n")
+        return self
+
+
+Rebalance = Literal["weekly", "biweekly"]
+
+
+class PortfolioSignals(_Model):
+    s1_lookbacks: list[PositiveInt] = Field(min_length=1)
+    s2_window: PositiveInt
+    s2_skip_days: NonNegativeInt
+    s2_top_fraction: PositiveFraction
+    s2_min_holdings: PositiveInt
+    vol_window_days: Annotated[int, Field(gt=1)]
+    cov_window_days: Annotated[int, Field(gt=1)]
+    target_vol: PositiveFloat
+    rebalance: Rebalance
+    funding_overlay: bool
+    funding_window_days: PositiveInt
+    funding_lookback_days: PositiveInt
+    funding_quantile: PositiveFraction
+    funding_min_history_days: PositiveInt
+    funding_cut: Fraction
+
+
+class PortfolioGrid(_Model):
+    s1_lookbacks: list[list[PositiveInt]] = Field(min_length=1)
+    s2_window: list[PositiveInt] = Field(min_length=1)
+    rebalance: list[Rebalance] = Field(min_length=1)
+    target_vol: list[PositiveFloat] = Field(min_length=1)
+
+
+class PortfolioConstraints(_Model):
+    max_weight_per_coin: PositiveFraction
+    max_gross: Annotated[float, Field(gt=0.0, le=1.0)]  # no leverage
+    rebalance_buffer: Fraction
+    min_order_usdt: Annotated[float, Field(ge=0.0)]
+    breaker_drawdown: Annotated[float, Field(gt=0.0, lt=1.0)]
+    initial_equity_usdt: PositiveFloat
+
+
+class LiquidityCosts(_Model):
+    fee_rate: Annotated[float, Field(ge=0.0, lt=0.05)]
+    base_slippage: Annotated[float, Field(ge=0.0, lt=0.05)]
+    impact_coefficient: Annotated[float, Field(ge=0.0, lt=0.1)]
+    max_slippage: Annotated[float, Field(ge=0.0, lt=0.05)]
+    stress_multiplier: Annotated[float, Field(ge=1.0)]
+
+
+class PortfolioGates(_Model):
+    min_dsr: Fraction
+    min_trials: PositiveInt
+    max_pbo: Fraction
+    pbo_blocks: Annotated[int, Field(ge=4)]
+    max_bootstrap_prob_sharpe_not_better: Fraction
+    bootstrap_samples: PositiveInt
+    bootstrap_seed: int
+    max_dd_ratio_to_equal_weight: PositiveFloat
+    max_drawdown: PositiveFraction
+    max_cost_share_of_gross: PositiveFraction
+    min_random_percentile: Annotated[float, Field(ge=0.0, le=100.0)]
+    random_portfolios: PositiveInt
+    random_seed_offset: NonNegativeInt
+    regime_month_threshold: PositiveFraction
+    max_bull_shortfall: Fraction
+    max_survivorship_sharpe_gap: PositiveFloat
+    min_rebalances: PositiveInt
+
+    @field_validator("pbo_blocks")
+    @classmethod
+    def _even(cls, v: int) -> int:
+        if v % 2:
+            raise ValueError("pbo_blocks must be even (CSCV splits blocks in halves)")
+        return v
+
+
+class PortfolioConfig(_Model):
+    name: str = Field(min_length=1)
+    version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    universe: PortfolioUniverse
+    signals: PortfolioSignals
+    grid: PortfolioGrid
+    constraints: PortfolioConstraints
+    costs: LiquidityCosts
+    splits: dict[Literal["development", "validation", "pseudo_oos"], tuple[datetime, datetime]]
+    gates: PortfolioGates
+    benchmarks: dict[str, float]
+
+    @model_validator(mode="after")
+    def _ordered_splits(self) -> PortfolioConfig:
+        prev = None
+        for k in ("development", "validation", "pseudo_oos"):
+            if k not in self.splits:
+                raise ValueError(f"missing split {k}")
+            a, b = self.splits[k]
+            for t in (a, b):
+                _require_utc(t)
+            if not a < b or (prev is not None and a < prev):
+                raise ValueError("splits must be increasing and non-overlapping")
+            prev = b
         return self
 
 

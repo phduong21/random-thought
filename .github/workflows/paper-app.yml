@@ -1,0 +1,49 @@
+# Runs the PAPER simulation on a schedule and publishes the phone app to GitHub Pages.
+# Public market data only: no API key, no secret, nothing here can place an order.
+name: Paper app
+
+on:
+  schedule:
+    # 4h candles close at 00, 04, ... UTC; the second run catches a skipped or failed first one
+    - cron: "7,37 */4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: paper-app
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      # api.binance.com refuses US addresses, where these runners usually are
+      BINANCE_PUBLIC_API: https://data-api.binance.vision/api/v3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      # A lost cache only costs time: candles are downloaded again and the accounts replayed.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            data
+            state
+          key: paper-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: paper-
+      - run: uv sync --locked --no-dev
+      - run: uv run --no-sync quant-trading export-app --out site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

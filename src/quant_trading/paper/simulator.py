@@ -139,6 +139,8 @@ class PaperTrader:
         env: dict[str, str] | None = None,
         dotenv: Path | None = Path(".env"),
         sleep: Callable[[float], None] | None = None,
+        panel_source_factory: Callable[[], Any] | None = None,
+        funding_factory: Callable[[], Any] | None = None,
     ) -> None:
         c = Path(configs_dir)
         self.cfg = load_config(paper_config or c / "paper.yaml", PaperConfig)
@@ -176,6 +178,34 @@ class PaperTrader:
                 raise ConfigError(f"duplicate paper account {acct}")
             seen.add(acct)
             self.strategies.append((ps, sc))
+        self.portfolios = self._portfolios(c, panel_source_factory, funding_factory, seen)
+
+    def _portfolios(self, c: Path, panel_factory, funding_factory, seen: set[str]) -> list:
+        from quant_trading.data.commands import excluded_bases
+        from quant_trading.data.funding import BinanceFundingSource
+        from quant_trading.paper.portfolio import PortfolioPaper
+
+        f = self.data_cfg.fetch
+        policy = RetryPolicy(f.max_retries, f.backoff_base_seconds, f.backoff_max_seconds)
+        out = []
+        for pp in self.cfg.portfolios:
+            port = PortfolioPaper(
+                pp,
+                configs_dir=c,
+                data_dir=self.data_cfg.data_dir,
+                db=self.db,
+                excluded=excluded_bases(c),
+                policy=policy,
+                quality=self.data_cfg.quality,
+                clock=self.clock,
+                source_factory=panel_factory,
+                funding_factory=funding_factory or (lambda: BinanceFundingSource(policy)),
+            )
+            if port.account in seen:
+                raise ConfigError(f"duplicate paper account {port.account}")
+            seen.add(port.account)
+            out.append(port)
+        return out
 
     # ------------------------------------------------------------------------------------
 
@@ -315,6 +345,15 @@ class PaperTrader:
         results = []
         for ps, sc in self.strategies:
             results.append(self._run_account(ps, sc, candles, segments, rejected))
+        for port in self.portfolios:
+            try:
+                r = port.cycle(fetch=fetch)
+            except Exception as exc:  # one account failing never stops the others
+                self.db.alert("ERROR", "CYCLE_FAILED", f"{port.account}: {exc!r}", port.account)
+                r = {"status": "FAILED", "error": repr(exc)}
+            results.append(
+                AccountResult(port.account, r["status"], r.get("new", {}), error=r.get("error"))
+            )
         status = "OK" if all(r.status == "OK" for r in results) else "DEGRADED"
         self.db.finish_cycle(
             cycle_id,

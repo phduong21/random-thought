@@ -223,6 +223,136 @@ class Portfolio:
         self.reconcile()
         return fill, trade
 
+    # --- target-weight portfolio (PROGRESS D-12): add to / trim a position -------------
+
+    def buy_add(
+        self,
+        symbol: str,
+        quantity: float,
+        reference_price: float,
+        time: datetime,
+        *,
+        slippage_rate: float | None = None,
+        reasons: list[str] | None = None,
+    ) -> Fill:
+        """Buy, opening a position or adding to it at an average cost (no stop: stop = 0)."""
+        if not (quantity > 0 and reference_price > 0):
+            raise AccountingError("buy requires positive quantity and price")
+        rate = self.costs.slippage_rate_per_side if slippage_rate is None else slippage_rate
+        fill_price = reference_price * (1.0 + rate)
+        notional = quantity * fill_price
+        fee = self.costs.fee(notional)
+        if notional + fee > self.cash + TOLERANCE_USDT:
+            raise AccountingError(
+                f"insufficient cash: need {notional + fee:.6f}, have {self.cash:.6f}"
+            )
+        slippage = (fill_price - reference_price) * quantity
+        self.cash -= notional + fee
+        pos = self.positions.get(symbol)
+        if pos is None:
+            self.positions[symbol] = Position(
+                symbol=symbol,
+                quantity=quantity,
+                entry_time=time,
+                entry_reference_price=reference_price,
+                entry_fill_price=fill_price,
+                buy_notional=notional,
+                entry_fee=fee,
+                entry_slippage=slippage,
+                stop_price=0.0,
+                entry_reasons=list(reasons or []),
+            )
+        else:
+            q = pos.quantity + quantity
+            pos.entry_reference_price = (
+                pos.entry_reference_price * pos.quantity + reference_price * quantity
+            ) / q
+            pos.quantity = q
+            pos.buy_notional += notional
+            pos.entry_fee += fee
+            pos.entry_slippage += slippage
+            pos.entry_fill_price = pos.buy_notional / q
+        self.marks.setdefault(symbol, reference_price)
+        self.total_fees += fee
+        self.total_slippage += slippage
+        f = Fill(
+            symbol, "BUY", time, reference_price, fill_price, quantity, notional, fee, slippage
+        )
+        self.fills.append(f)
+        self.reconcile()
+        return f
+
+    def sell_partial(
+        self,
+        symbol: str,
+        quantity: float,
+        reference_price: float,
+        time: datetime,
+        *,
+        slippage_rate: float | None = None,
+        reasons: list[str] | None = None,
+    ) -> tuple[Fill, Trade]:
+        """Sell part (or all) of a position; the sold share of the cost basis is realized."""
+        pos = self.positions.get(symbol)
+        if pos is None:
+            raise AccountingError(f"no open position for {symbol}")
+        if not (quantity > 0 and reference_price > 0):
+            raise AccountingError("sell requires positive quantity and price")
+        if quantity > pos.quantity * (1 + 1e-12):
+            raise AccountingError(f"cannot sell {quantity} > held {pos.quantity} (no shorting)")
+        full = quantity >= pos.quantity * (1 - 1e-12)
+        quantity = pos.quantity if full else quantity
+        share = 1.0 if full else quantity / pos.quantity
+        rate = self.costs.slippage_rate_per_side if slippage_rate is None else slippage_rate
+        fill_price = reference_price * (1.0 - rate)
+        notional = quantity * fill_price
+        fee = self.costs.fee(notional)
+        slippage = (reference_price - fill_price) * quantity
+        basis_notional, basis_fee = pos.buy_notional * share, pos.entry_fee * share
+        entry_slip = pos.entry_slippage * share
+        net = notional - fee - basis_notional - basis_fee
+        gross = quantity * (reference_price - pos.entry_reference_price)
+        self.cash += notional - fee
+        self.realized_net_pnl += net
+        self.total_fees += fee
+        self.total_slippage += slippage
+        if full:
+            self.positions.pop(symbol)
+        else:
+            pos.quantity -= quantity
+            pos.buy_notional -= basis_notional
+            pos.entry_fee -= basis_fee
+            pos.entry_slippage -= entry_slip
+        fill = Fill(
+            symbol, "SELL", time, reference_price, fill_price, quantity, notional, fee, slippage
+        )
+        trade = Trade(
+            symbol=symbol,
+            signal_time=None,
+            entry_time=pos.entry_time,
+            exit_time=time,
+            quantity=quantity,
+            entry_reference_price=pos.entry_reference_price,
+            entry_fill_price=basis_notional / quantity,
+            exit_reference_price=reference_price,
+            exit_fill_price=fill_price,
+            entry_fee=basis_fee,
+            exit_fee=fee,
+            entry_slippage=entry_slip,
+            exit_slippage=slippage,
+            gross_pnl=gross,
+            net_pnl=net,
+            holding_seconds=(time - pos.entry_time).total_seconds(),
+            exit_reasons=tuple(reasons or []),
+            entry_reasons=tuple(pos.entry_reasons),
+            stop_price=0.0,
+        )
+        self.fills.append(fill)
+        self.trades.append(trade)
+        self.marks[symbol] = reference_price
+        self.reconcile()
+        return fill, trade
+
     # --- checks ------------------------------------------------------------------------
 
     def reconcile(self) -> None:

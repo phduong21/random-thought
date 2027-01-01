@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Sổ tín hiệu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a75">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tín hiệu">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#fff6ea, #12211f); --card: light-dark(#ffffff, #1c302d);
+  --ink: light-dark(#2f2016, #fdf3e6); --mute: light-dark(#75604f, #b9c4bb);
+  --line: light-dark(#f3e4d0, #2e4541); --soft: light-dark(#fdebd3, #27403c);
+  --field: light-dark(#0b7a75, #07514e); --pin: light-dark(#0b7a75, #7be0d6);
+  --up: light-dark(#187a34, #86e09a); --down: light-dark(#c8333a, #ff9c95);
+  --sun: #ffd24a; --cat: #ffa64d; --cat2: #e8842b; --fur: #fff0da; --dark: #4a2410; --pink: #ff8f8f;
+  --note: light-dark(#ffe6a3, #4a3a10); --note-ink: light-dark(#5b4000, #ffe09a); }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
+  font: 500 16px/1.5 ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", sans-serif;
+  padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+button, select { font: inherit; color: inherit; }
+button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--pin); outline-offset: 2px; }
+main, .in { max-width: 560px; margin: 0 auto; }
+p, h1, h2, h3, dl, dd, ul { margin: 0; }
+.num, td, dd { font-variant-numeric: tabular-nums; }
+.field { background: var(--field); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 20px 0; border-radius: 0 0 36px 36px; overflow: hidden; }
+.field button:focus-visible { outline-color: #fff; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+.seg { display: flex; background: rgb(0 0 0 / .18); border-radius: 99px; padding: 4px; }
+.seg button { border: 0; background: none; min-height: 38px; padding: 0 16px; border-radius: 99px; color: #fff; font-size: 15px; font-weight: 700; }
+.seg [aria-pressed=true] { background: var(--sun); color: var(--dark); }
+.icon { border: 0; background: rgb(0 0 0 / .18); border-radius: 50%; color: #fff; width: 44px; height: 44px; display: grid; place-items: center; }
+.icon.busy svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+h1 { font-size: 35px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+.field p { margin-top: 8px; color: rgb(255 255 255 / .9); }
+.field > .in > :last-child:not(.cat) { margin-bottom: 28px; }
+svg.cat { display: block; width: min(100%, 340px); height: auto; margin: -4px auto 0; }
+.breath { animation: breath 4s ease-in-out infinite; transform-origin: 50% 100%; transform-box: fill-box; }
+@keyframes breath { 50% { transform: scaleY(1.025); } }
+.tail { animation: tail 5s ease-in-out infinite; transform-origin: 10% 90%; transform-box: fill-box; }
+@keyframes tail { 50% { transform: rotate(7deg); } }
+.zz text { animation: zz 4s ease-in-out infinite; } .zz text + text { animation-delay: .8s; } .zz text + text + text { animation-delay: 1.6s; }
+@keyframes zz { 50% { transform: translateY(-6px); opacity: .5; } }
+.figs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px 20px 0; }
+.figs div { background: var(--card); border-radius: 24px; padding: 14px 18px 16px; }
+.figs dt { font-size: 14px; color: var(--mute); }
+.figs dd { font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.figs small { display: block; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--mute); }
+section { padding: 26px 20px 0; }
+section:empty { display: none; }
+h2 { font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.25; }
+h2 + p { color: var(--mute); font-size: 15px; margin-top: 2px; }
+.coin, .w, .box { background: var(--card); border-radius: 26px; padding: 18px; margin-top: 12px; }
+.BUY, .SELL { box-shadow: 0 0 0 4px var(--sun); }
+.top { display: flex; align-items: center; gap: 12px; }
+.top > :last-child { margin-left: auto; text-align: right; }
+.tok { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 20px; background: var(--c); box-shadow: inset 0 0 0 4px rgb(255 255 255 / .38); }
+.tok.s { width: 36px; height: 36px; font-size: 16px; box-shadow: inset 0 0 0 3px rgb(255 255 255 / .38); }
+.coin h3 { font-size: 21px; font-weight: 800; line-height: 1.2; }
+.coin .top .num { font-size: 17px; font-weight: 700; }
+.verdict { font-weight: 600; font-size: 15px; color: var(--mute); }
+.BUY .verdict, .SELL .verdict, .STOPPED .verdict { color: var(--pin); font-weight: 800; }
+.HOLD .verdict { color: var(--up); font-weight: 700; }
+.coin ul { padding: 0; list-style: none; font-size: 15px; margin-top: 12px; color: var(--mute); display: grid; gap: 6px; }
+.BUY ul, .SELL ul, .HOLD ul { color: var(--ink); }
+.gates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; font-size: 13px; line-height: 1.3; text-align: center; color: var(--mute); }
+.gates svg { display: block; margin: 0 auto 5px; fill: var(--line); }
+.gates .ok { color: var(--ink); } .gates .ok svg { fill: var(--cat); }
+.pos { background: var(--soft); border-radius: 16px; padding: 10px 14px; margin-top: 12px; font-size: 15px; }
+.up { color: var(--up); } .down { color: var(--down); }
+.note { background: var(--note); color: var(--note-ink); border-radius: 22px; padding: 14px 18px; font-size: 15px; }
+.link { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; text-align: left; background: var(--sun); color: var(--dark); border: 0; border-radius: 26px; padding: 18px; margin-top: 12px; }
+.link b { display: block; font-weight: 800; } .link small { font-size: 14px; } .link .num { font-weight: 800; }
+.mute { color: var(--mute); font-size: 14px; }
+.box { padding-block: 4px; }
+summary { list-style: none; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 9px; height: 9px; border: solid var(--mute); border-width: 0 2.5px 2.5px 0; border-radius: 2px; transform: rotate(45deg); flex: none; margin-right: 4px; transition: transform .2s; }
+details[open] > summary::after { transform: rotate(225deg); }
+.row { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 58px; padding: 9px 0; border: 0; background: none; text-align: left; border-top: 2px solid var(--line); font-weight: 600; }
+.row:first-child { border: 0; }
+.row small { display: block; color: var(--mute); font-size: 14px; font-weight: 500; }
+.row small.up { color: var(--up); } .row small.down { color: var(--down); }
+.row .r { text-align: right; flex: none; margin-left: auto; }
+.alloc { display: flex; align-items: flex-end; justify-content: center; gap: 4px; margin-top: 20px; }
+.alloc i { flex: none; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; text-align: center; font: 800 12px/1.2 ui-rounded, -apple-system, system-ui, sans-serif; color: #fff; background: var(--c); box-shadow: inset 0 0 0 3px rgb(255 255 255 / .4); overflow: hidden; }
+.alloc .cash { background: var(--sun); color: var(--dark); font-size: 17px; }
+.track { position: relative; height: 14px; border-radius: 7px; background: var(--soft); margin: 14px 0 0; }
+.track i { position: absolute; inset: 0 auto 0 0; border-radius: 7px; background: var(--cat); }
+.track b { position: absolute; top: -4px; width: 5px; height: 22px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+.w summary { min-height: 44px; font-weight: 500; margin-bottom: -10px; } .w details p { padding: 10px 0 2px; }
+.pick { width: 100%; min-height: 50px; font-size: 16px; font-weight: 700; border: 0; border-radius: 99px; background: rgb(0 0 0 / .18); color: #fff; padding: 0 44px 0 20px; margin-bottom: 18px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M2 2l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 20px center; }
+.pick option { color: #2f2016; }
+svg.chart { display: block; width: 100%; height: 200px; margin-top: 16px; overflow: visible; }
+svg.chart text { fill: #fff; font-size: 13px; font-weight: 600; }
+.cmp div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 2px solid var(--line); }
+.cmp div:first-child { border: 0; }
+.cmp dd { font-weight: 800; }
+nav { position: fixed; inset: auto 16px calc(12px + env(safe-area-inset-bottom) * .6); max-width: 420px; margin: 0 auto; background: var(--card); border-radius: 99px; padding: 6px; box-shadow: 0 6px 24px rgb(60 30 0 / .2); }
+nav div { display: grid; grid-template-columns: repeat(3, 1fr); }
+nav button { border: 0; background: none; min-height: 56px; border-radius: 99px; color: var(--mute); font-size: 13px; font-weight: 700; display: grid; justify-items: center; align-content: center; gap: 1px; }
+nav [aria-current=page] { background: var(--field); color: #fff; }
+.foot { padding: 28px 24px 10px; color: var(--mute); font-size: 14px; text-align: center; }
+.foot a { color: var(--pin); display: inline-block; padding: 12px 0; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main id="app"><header class="field"><h1>Đang tải…</h1></header></main>
+<nav aria-label="Mục chính"><div id="nav"></div></nav>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+const coin = (s) => esc(String(s).split("/")[0]);
+const money = (x) => x == null ? "–" : Math.round(x).toLocaleString("vi-VN");
+const price = (x) => x == null ? "–" : x.toLocaleString("vi-VN", Math.abs(x) >= 10 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumSignificantDigits: 4 });
+const pct = (x, d = 1) => x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
+const share = (x) => x == null ? "–" : (x * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%";
+const cls = (x) => x > 0 ? "up" : x < 0 ? "down" : "";
+const when = (s) => s ? new Date(s).toLocaleString("vi-VN", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+const day = (s) => new Date(s).toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" });
+const left = (s) => { const m = Math.max(0, Math.ceil((new Date(s) - Date.now()) / 6e4)); return m >= 2880 ? Math.round(m / 1440) + " ngày" : m >= 60 ? Math.floor(m / 60) + " giờ " + (m % 60) + " phút" : m + " phút"; };
+const SHORT = { "Giá đóng trên EMA chậm": "Giá trên đường xu hướng", "EMA nhanh nằm trên EMA chậm": "Đà ngắn hạn tăng", "Giá đóng vượt đỉnh của các nến trước": "Vượt đỉnh gần nhất" };
+const WORD = { BUY: "Mua", SELL: "Bán", HOLD: "Giữ", WAIT: "Đứng ngoài", BLOCKED: "Tạm nghỉ", STOPPED: "Dính stop", NO_DATA: "Chưa có dữ liệu" };
+const ICON = { today: "M5 4h14v16H5zM5 9h14M9 2v4M15 2v4", mix: "M12 3v9h9A9 9 0 1 1 12 3zM16 3.5A9 9 0 0 1 20.5 8H16z", account: "M3 17l6-6 4 4 8-9M15 6h6v6", reload: "M20 11a8 8 0 1 0-2 6M20 5v6h-6" };
+const svg = (n) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const PAW = `<svg width="30" height="28" viewBox="0 0 30 28" aria-hidden="true"><ellipse cx="4.5" cy="12" rx="3.5" ry="4.6"/><ellipse cx="11" cy="5.5" rx="3.7" ry="5"/><ellipse cx="19" cy="5.5" rx="3.7" ry="5"/><ellipse cx="25.5" cy="12" rx="3.5" ry="4.6"/><path d="M15 12c5 0 9 6 9 10 0 3-2 5-5 5-2 0-2.500-1-4-1s-2 1-4 1c-3 0-5-2-5-5 0-4 4-10 9-10z"/></svg>`;
+const HUES = { BTC: "#f08a1c", ETH: "#6274d9", BNB: "#c99400", SOL: "#8a56e2", XRP: "#47617a", DOGE: "#b08d2e", ADA: "#2b62c9", TRX: "#d83a3a", AVAX: "#e04b4b", LINK: "#3d6be0", DOT: "#d4338a", ATOM: "#575c93", NEAR: "#1a9a6c", ETC: "#3c9a4b", PEPE: "#4b9a3c", ZEC: "#c98a12" };
+const hue = (s) => { const n = String(s).split("/")[0]; return HUES[n] || `hsl(${[...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 52% 42%)`; };
+const token = (s, small) => `<span class="tok ${small ? "s" : ""}" style="--c:${hue(s)}" aria-hidden="true">${esc([...String(s)][0])}</span>`;
+// The mascot's face follows the real state: asleep = nothing to do, awake with a coin = a signal.
+function cat(mood) {
+  const eye = { sleep: '<path d="M88 100q9 8 18 0M130 100q9 8 18 0"/>', happy: '<path d="M88 103q9-11 18 0M130 103q9-11 18 0"/>' }[mood] || `<g fill="var(--dark)" stroke="none"><circle cx="97" cy="99" r="8.500"/><circle cx="139" cy="99" r="8.500"/><g fill="#fff"><circle cx="100" cy="96" r="3"/><circle cx="142" cy="96" r="3"/></g></g>${mood === "lost" ? '<path d="M86 84l15 4M150 84l-15 4"/>' : ""}${mood === "study" ? '<g stroke-width="3.500"><circle cx="97" cy="99" r="15"/><circle cx="139" cy="99" r="15"/><path d="M112 97q6-4 12 0"/></g>' : ""}`;
+  const coinAt = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})" stroke="none"><circle r="24" fill="#e8a91d"/><circle r="24" cy="-3" fill="var(--sun)"/><circle r="16.500" cy="-3" fill="none" stroke="#e8a91d" stroke-width="3"/><path d="M0-12l2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L0 2.300l-5.600 2.900 1.100-6.200L-9-5.400l6.200-.9z" fill="#e8a91d"/></g>`;
+  return `<svg class="cat" viewBox="0 0 320 172" aria-hidden="true"><g stroke="var(--dark)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path class="tail" d="M238 152q56 4 52-40q-2-20-19-16" stroke="var(--cat)" stroke-width="22"/>
+    <g class="breath" stroke="none"><path d="M76 176v-40q4-68 90-68 88 0 88 76v32z" fill="var(--cat)"/><path d="M182 70q7 12 3 24M206 77q7 12 2 24M228 91q5 11 0 21" stroke="var(--cat2)" stroke-width="8"/></g>
+    <g stroke="none"><path d="M68 92l-3-46q1-9 9-4l34 22zM168 92l3-46q-1-9-9-4l-34 22z" fill="var(--cat)"/><path d="M75 74l-1-19 15 10zM161 74l1-19-15 10z" fill="var(--pink)"/><ellipse cx="118" cy="103" rx="59" ry="47" fill="var(--cat)"/><path d="M118 58v17M104 60l3 13M132 60l-3 13" stroke="var(--cat2)" stroke-width="7"/><ellipse cx="118" cy="121" rx="28" ry="19" fill="var(--fur)"/><circle cx="76" cy="115" r="9" fill="var(--pink)" opacity=".75"/><circle cx="160" cy="115" r="9" fill="var(--pink)" opacity=".75"/><path d="M111 110h14q-1 8-7 8t-7-8z" fill="var(--dark)"/></g>
+    ${eye}<path d="M118 118v3M107 123q5.500 6 11-2 5.500 8 11 2"/>
+    ${mood === "alert" ? coinAt(208, 128, 1.1) : mood === "happy" ? coinAt(119, 152, .8) : ""}
+    ${mood === "study" ? '<g stroke="none"><path d="M60 172v-30q30-8 58 4 28-12 58-4v30z" fill="#fff"/><path d="M118 146v26" stroke="#d9c7b0" stroke-width="3"/><path d="M74 153q16-2 32 3M130 156q16-5 32-3" stroke="#d9c7b0" stroke-width="4"/></g>' : ""}
+    <g fill="var(--fur)" stroke="none"><ellipse cx="${mood === "study" ? 64 : 90}" cy="164" rx="18" ry="11"/><ellipse cx="${mood === "study" ? 172 : mood === "alert" ? 184 : 148}" cy="${mood === "alert" ? 152 : 164}" rx="18" ry="11"/></g>
+    ${mood === "sleep" ? '<g class="zz" fill="#fff" stroke="none" font-weight="800"><text x="184" y="52" font-size="20">z</text><text x="202" y="36" font-size="26">z</text><text x="224" y="20" font-size="32" dy="6">Z</text></g>' : ""}
+    ${mood === "lost" ? '<text x="184" y="54" fill="#fff" stroke="none" font-size="42" font-weight="800">?</text>' : ""}</g></svg>`;
+}
+const TABS = [["today", "Hôm nay"], ["mix", "Danh mục"], ["account", "Tài khoản"]];
+let data = null, failed = false, busy = false, chosen = store.get("acct");
+let market = store.get("market") === "vn" ? "vn" : "crypto";
+let tab = TABS.some(([k]) => "#" + k === location.hash) ? location.hash.slice(1) : "today";
+try { data = JSON.parse(store.get("state")); } catch { /* ignore a broken copy */ }
+
+const bar = () => `<div class="bar"><div class="seg" role="group" aria-label="Thị trường">
+  <button data-market="crypto" aria-pressed="${market === "crypto"}">Crypto</button><button data-market="vn" aria-pressed="${market === "vn"}">Cổ phiếu VN</button></div>
+  <button class="icon ${busy ? "busy" : ""}" data-reload aria-label="Tải lại">${svg("reload")}</button></div>`;
+const field = (html) => `<header class="field"><div class="in">${bar()}${html}</div></header>`;
+// A signal is out of date once the candle after it should have been processed.
+const isOld = (s) => s.outdated || (s.valid_until_utc && Date.now() > new Date(s.valid_until_utc).getTime() + 6e5);
+const notice = () => {
+  if (failed) return `<p class="note" role="status">Không kết nối được máy chủ. Đang hiện bản lưu lúc ${when(data.generated_at_utc)}.</p>`;
+  const bad = data.last_cycle && data.last_cycle.status !== "OK";
+  return bad ? `<p class="note" role="status">Lần cập nhật gần nhất gặp lỗi, số liệu có thể thiếu.</p>` : "";
+};
+
+function coinBlock(s) {
+  const a = s.advice, p = s.position, old = isOld(s);
+  const held = p ? `<p class="pos">Giá mua ${price(p.entry_price)} · <b class="${cls(p.unrealized_usdt)}">${pct(p.unrealized_pct)}</b> (${money(p.unrealized_usdt)} USDT)</p>` : "";
+  const gates = a.conditions.length && a.kind !== "HOLD" ? `<div class="gates">${a.conditions.map((c) => `<span class="${c.ok ? "ok" : ""}">${PAW}${c.ok ? "Đạt" : "Chưa"}: ${esc(SHORT[c.label] || c.label)}</span>`).join("")}</div>` : "";
+  return `<article class="coin ${old ? "" : a.kind}"><div class="top">${token(s.symbol)}<div><h3>${coin(s.symbol)}</h3><p class="verdict">${old ? "Tín hiệu đã cũ, đừng làm theo" : esc(a.headline)}</p></div><span class="num">${price(s.last_close)}</span></div>${old ? "" : `<ul>${a.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`}${held}${gates}</article>`;
+}
+
+function today() {
+  const cand = data.accounts.filter((a) => a.role === "candidate"), obs = data.accounts.filter((a) => a.role !== "candidate" && a.kind !== "portfolio");
+  const mix = data.accounts.find((a) => a.kind === "portfolio"), syms = cand.flatMap((a) => a.symbols_state);
+  const live = syms.filter((s) => !isOld(s)), act = live.filter((s) => s.advice.kind === "BUY" || s.advice.kind === "SELL"), held = syms.filter((s) => s.position);
+  const names = (l) => l.map((s) => coin(s.symbol)).join(" và ");
+  const title = !live.length ? "Mèo chưa có tin mới" : act.length ? act.map((s) => `${WORD[s.advice.kind]} ${coin(s.symbol)}`).join(", ") + " ở nến mới" : held.length ? `Giữ ${names(held)}, không cần làm gì` : "Đứng ngoài, hôm nay cứ nghỉ";
+  const mood = failed || !live.length ? "lost" : act.length ? "alert" : held.length ? "happy" : "sleep";
+  const next = cand[0]?.next_close_utc, a = cand[0];
+  const waiting = mix?.last_rebalance && !mix.last_rebalance.filled ? mix.last_rebalance.rows.filter((r) => r.trade).length : 0;
+  return field(`<h1>${title}</h1><p>${next && new Date(next) > Date.now() ? `Nến 4 giờ tiếp theo đóng sau <b id="left">${left(next)}</b>` : "Đang chờ nến mới"}</p>${cat(mood)}`)
+    + `${a ? `<dl class="figs"><div><dt>Vốn ảo</dt><dd>${money(a.equity)}<small>${pct(a.return_pct)} từ ${day(a.paper_start_utc)}</small></dd></div><div><dt>Nếu chỉ mua và giữ</dt><dd>${pct(a.benchmark_return_pct)}<small>cùng thời gian</small></dd></div></dl>` : ""}<section>${notice()}</section><section><h2>Ứng viên đang theo dõi</h2><p>Đã qua kiểm định, nhưng bằng chứng còn yếu</p>${syms.map(coinBlock).join("")}
+    ${mix ? `<button class="link" data-tab="mix"><span><b>${waiting ? `${waiting} thay đổi tỷ trọng chờ khớp` : "Danh mục tuần này đã cân xong"}</b><small>Chỉ quan sát · cân lại ${when(mix.next_rebalance_utc)}</small></span><span class="num ${cls(mix.return_pct)}">${pct(mix.return_pct)}</span></button>` : ""}</section>
+    <section style="padding-top:12px"><details class="box" style="margin:0"><summary>${obs.length} coin chỉ quan sát</summary><p class="mute" style="padding-bottom:10px">Các coin này đã bị loại hoặc chưa kiểm định. Đừng dùng làm tín hiệu.</p>
+    ${obs.map((o) => `<button class="row" data-acct="${esc(o.account)}">${token(o.symbols[0], 1)}<span>${coin(o.symbols[0])}<small>${o.symbols_state.map((s) => isOld(s) ? "Đã cũ" : WORD[s.advice.kind] || "").join(", ")}</small></span><span class="r num ${cls(o.return_pct)}">${pct(o.return_pct)}</span></button>`).join("")}</details></section>`;
+}
+
+function mixView() {
+  const a = data.accounts.find((x) => x.kind === "portfolio");
+  if (!a) return field(`<h1>Chưa có danh mục</h1>`);
+  const cash = a.cash / a.equity, h = a.holdings, r = a.last_rebalance, now = Object.fromEntries(h.map((x) => [x.symbol, x.weight]));
+  const rows = r ? r.rows : [], top = Math.max(.05, ...rows.map((x) => Math.max(x.target, now[x.symbol] || 0)));
+  // circle area is proportional to the weight; all circles together fit a 320px row
+  const sum = Math.sqrt(Math.max(0, cash)) + h.reduce((s, x) => s + Math.sqrt(x.weight), 0);
+  const bubble = (c, w, text, k = "") => `<i class="${k}" style="--c:${c};width:${Math.min(150, Math.sqrt(w) / sum * 290).toFixed(0)}px">${text}</i>`;
+  const verb = (x) => !x.trade ? (now[x.symbol] ? "giữ nguyên" : "quá nhỏ, bỏ qua") : (r.filled ? "đã " : "sẽ ") + (x.target === 0 ? "bán hết" : x.target < x.before ? "bán bớt" : x.before ? "mua thêm" : "mua mới");
+  return field(`<h1>${cash > .995 ? "Đang giữ toàn bộ tiền mặt" : `${share(1 - cash)} trong coin, ${share(cash)} tiền mặt`}</h1><p>Cân lại lần tới: ${when(a.next_rebalance_utc)}</p>
+    <div class="alloc" role="img" aria-label="Phân bổ: ${h.map((x) => coin(x.symbol) + " " + share(x.weight)).join(", ")}, tiền mặt ${share(cash)}">${cash > .005 ? bubble("", cash, "Tiền mặt<br>" + share(cash), "cash") : ""}${h.map((x) => bubble(hue(x.symbol), x.weight, x.weight > .045 ? coin(x.symbol) : "")).join("")}</div>`)
+  + `<section>${notice()}<p class="note" style="margin-top:8px"><b>Chỉ quan sát, đã bị loại ở kiểm định.</b> Danh mục giảm rủi ro tốt nhưng chưa chứng minh được là có lãi.</p></section>
+    <section><h2>Tỷ trọng từng coin</h2><p>${r ? `Thanh là hiện tại, vạch là mục tiêu ngày ${day(r.t)}${r.filled ? "" : ", lệnh chờ khớp"}` : "Chưa có lần cân lại nào"}</p>
+    ${rows.map((x) => `<div class="w"><div class="top">${token(x.symbol, 1)}<b>${coin(x.symbol)}</b><span class="num">${share(now[x.symbol] || 0)} <span class="mute">/ ${share(x.target)}</span></span></div>
+      <div class="track"><i style="width:${(now[x.symbol] || 0) / top * 100}%"></i><b style="left:calc(${x.target / top * 100}% - 1.5px)"></b></div>
+      <details><summary class="mute">${verb(x)}</summary><p class="mute">${esc(x.reason)}</p></details></div>`).join("")}</section>`;
+}
+
+function accountView() {
+  const a = data.accounts.find((x) => x.account === chosen) || data.accounts[0], port = a.kind === "portfolio";
+  const list = port ? a.orders.map((o) => ({ t: o.time_utc, symbol: o.symbol, side: o.side, price: o.fill_price, notional: o.notional, text: o.reason === "DRAWDOWN_BREAKER" ? "bộ ngắt sụt giảm" : "cân lại hằng tuần" })) : a.trades;
+  return field(`<select class="pick" id="pick" aria-label="Chọn tài khoản">${data.accounts.map((x) => `<option value="${esc(x.account)}" ${x === a ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select>
+    <h1 class="num">${money(a.equity)} USDT</h1><p>Tiền ảo · ${pct(a.return_pct, 2)} từ ${day(a.paper_start_utc)}</p><svg class="chart" id="chart" role="img" aria-label="Vốn ảo so với ${port ? "giỏ đều" : "mua và giữ"}"></svg>`)
+  + `<section>${notice()}</section><section><h2>So với không làm gì</h2><dl class="cmp box">
+    <div><dt>Theo thuật toán</dt><dd class="${cls(a.return_pct)}">${pct(a.return_pct, 2)}</dd></div>
+    <div><dt>${port ? "Giỏ đều top 10" : "Chỉ mua và giữ"}</dt><dd class="${cls(a.benchmark_return_pct)}">${pct(a.benchmark_return_pct, 2)}</dd></div>
+    ${port ? `<div><dt>Chỉ giữ BTC</dt><dd class="${cls(a.btc_return_pct)}">${pct(a.btc_return_pct, 2)}</dd></div>` : ""}
+    <div><dt>Đang dưới đỉnh vốn</dt><dd>${pct(a.drawdown_pct, 2)}</dd></div><div><dt>Tiền mặt</dt><dd>${money(a.cash)}</dd></div></dl>
+    ${a.evidence_note ? `<details class="box"><summary>Mức độ tin cậy</summary><p class="mute" style="padding-bottom:14px">${esc(a.evidence_note)}</p></details>` : ""}</section>
+    <section><h2>Lệnh ảo gần đây</h2><p>${list.length ? "Mới nhất ở trên" : "Chưa có lệnh nào"}</p>
+    ${list.length ? '<div class="box">' : ""}${list.map((t) => `<div class="row">${token(t.symbol, 1)}<span>${t.side === "BUY" ? "Mua" : "Bán"} ${coin(t.symbol)}${t.status && t.status !== "FILLED" ? " (hủy)" : ""}<small>${when(t.t)} · ${esc(t.text)}</small></span><span class="r num">${price(t.price)}<small class="${cls(t.pnl)}">${t.pnl == null ? money(t.notional) + " USDT" : (t.pnl > 0 ? "+" : "") + money(t.pnl) + " USDT"}</small></span></div>`).join("")}${list.length ? "</div>" : ""}</section>`;
+}
+
+const vnView = () => field(`<h1>Mèo đang học chứng khoán VN</h1><p>Chưa có thuật toán nào được kiểm định, nên chưa có tín hiệu.</p>${cat("study")}`)
+  + `<section><h2>Còn phải làm</h2><p>Mục này chỉ mở khi có thuật toán chạy paper</p><div class="box">${[["Dữ liệu nến ngày", "Đã thử lấy được FPT và VNINDEX miễn phí"], ["Luật khớp lệnh VN", "Chờ hàng về, giá trần sàn, lô 100, thuế bán"], ["Thuật toán khung ngày", "Ghi luật và ngưỡng trước khi chạy"], ["Kiểm định và chạy paper", "Trượt thì ghi là trượt"]].map(([a, b]) => `<div class="row"><span>${a}<small>${b}</small></span></div>`).join("")}</div></section>`;
+
+function draw() {
+  const el = $("#chart"), a = data?.accounts.find((x) => x.account === chosen) || data?.accounts[0];
+  if (!el || !a || a.curve.length < 2) return;
+  const W = el.clientWidth, H = 190, B = 24, key = a.curve, ys = key.flatMap((p) => [p.equity, p.benchmark]).filter((v) => v != null);
+  const lo = Math.min(...ys), hi = Math.max(...ys), t0 = +new Date(key[0].t), t1 = +new Date(key.at(-1).t);
+  const x = (t) => (new Date(t) - t0) / Math.max(1, t1 - t0) * W, y = (v) => 18 + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - B - 26);
+  const line = (k) => key.filter((p) => p[k] != null).map((p) => x(p.t).toFixed(1) + "," + y(p[k]).toFixed(1)).join(" ");
+  const e = y(key.at(-1).equity), b = y(key.at(-1).benchmark ?? lo), apart = Math.abs(e - b) > 24;
+  el.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  el.innerHTML = `<polyline points="${line("benchmark")}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.75" stroke-dasharray="3 4"/><polyline points="${line("equity")}" fill="none" stroke="var(--sun)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    <text x="${W}" y="${e < b || !apart ? e - 9 : e + 19}" text-anchor="end" font-weight="700">Thuật toán</text>${apart ? `<text x="${W}" y="${e < b ? b - 12 : b - 9}" text-anchor="end">${a.kind === "portfolio" ? "Giỏ đều" : "Mua và giữ"}</text>` : ""}
+    <text x="0" y="${H - 3}">${day(key[0].t)}</text><text x="${W}" y="${H - 3}" text-anchor="end">${day(key.at(-1).t)}</text>`;
+}
+
+function render() {
+  const open = [...document.querySelectorAll("details")].map((d) => d.open), same = $("#app").dataset.view === tab + market + chosen;
+  $("#app").innerHTML = (market === "vn" ? vnView() : !data ? field(`<h1>${failed ? "Chưa kết nối được máy chủ" : "Đang tải…"}</h1>${failed ? "<p>Kiểm tra mạng rồi bấm nút tải lại.</p>" : ""}${cat(failed ? "lost" : "sleep")}`) : { today, mix: mixView, account: accountView }[tab]())
+    + `<p class="foot">Mô phỏng bằng tiền ảo. App không đặt lệnh thật và không phải lời khuyên đầu tư.${data ? `<br>Cập nhật ${when(data.generated_at_utc)}` : ""}<!--dash--><br><a href="/">Mở bảng điều khiển đầy đủ</a><!--/dash--></p>`;
+  if (same) document.querySelectorAll("details").forEach((d, i) => { d.open = !!open[i]; });
+  $("#app").dataset.view = tab + market + chosen;
+  $("#nav").innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}" ${k === tab && market !== "vn" ? 'aria-current="page"' : ""}>${svg(k)}${n}</button>`).join("");
+  draw();
+}
+
+async function load() {
+  if (busy) return;
+  busy = true; $(".icon")?.classList.add("busy");
+  try {
+    const r = await fetch("app.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json(); failed = false; store.set("state", JSON.stringify(data));
+  } catch { failed = true; }
+  busy = false; render();
+}
+const go = (t) => { tab = t; history.replaceState(null, "", "#" + t); render(); scrollTo(0, 0); };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.tab) { if (market === "vn") { market = "crypto"; store.set("market", market); } go(b.dataset.tab); }
+  else if (b.dataset.market) { market = b.dataset.market; store.set("market", market); render(); scrollTo(0, 0); }
+  else if (b.dataset.acct) { chosen = b.dataset.acct; store.set("acct", chosen); go("account"); }
+  else if ("reload" in b.dataset) load();
+});
+document.addEventListener("change", (e) => { if (e.target.id === "pick") { chosen = e.target.value; store.set("acct", chosen); render(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+addEventListener("resize", draw);
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+render(); load();
+}
+</script>
+</body>
+</html>

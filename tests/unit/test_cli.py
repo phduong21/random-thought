@@ -16,8 +16,10 @@ EXPECTED_COMMANDS = {
     "benchmark-tests",
     "variants",
     "pullback",
+    "portfolio",
     "paper",
     "dashboard",
+    "export-app",
     "signals",
     "report",
 }
@@ -28,7 +30,13 @@ def test_parser_lists_all_required_commands():
     sub_action = next(a for a in parser._actions if a.dest == "command")
     assert set(sub_action.choices) == EXPECTED_COMMANDS
     data_action = next(a for a in sub_action.choices["data"]._actions if a.dest == "data_command")
-    assert set(data_action.choices) == {"sync", "validate", "rank-universe"}
+    assert set(data_action.choices) == {
+        "sync",
+        "validate",
+        "rank-universe",
+        "sync-panel",
+        "sync-funding",
+    }
 
 
 def test_help_runs_via_module():

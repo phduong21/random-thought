@@ -1,0 +1,82 @@
+# PREDECLARED systematic daily portfolio (PROGRESS D-12, stages 15-19). Written and frozen in
+# the ledger (STRATEGY_PREREGISTRATION) before any strategy code or portfolio run.
+# Spot long/flat only: no leverage, no shorting. Research / backtest / paper only.
+name: portfolio_tsmom_xsmom
+version: 0.1.0
+
+universe:
+  # Point-in-time at every rebalance close t; only data closed at or before t.
+  min_history_days: 180            # daily candles stored up to t
+  adv_window_days: 30              # mean daily USDT quote volume
+  min_adv_usdt: 5000000.0
+  stable_vol_window_days: 30
+  stable_max_daily_vol: 0.005      # std of daily returns < 0.5%/day -> treated as a stablecoin
+  # U1 = BTC+ETH; U2 = top 10; U3 = top 30 by ADV. Gates use U2; U1/U3 are reported.
+  fixed_u1: ["BTC/USDT", "ETH/USDT"]
+  top_n: {U2: 10, U3: 30}
+  gate_universe: U2
+
+signals:
+  s1_lookbacks: [20, 60, 120]      # TSMOM score = mean of 1[r_k > 0]
+  s2_window: 28                    # XSMOM rank on close[t-1] / close[t-1-window] - 1
+  s2_skip_days: 1
+  s2_top_fraction: 0.2
+  s2_min_holdings: 3
+  vol_window_days: 60              # sigma for inverse-vol sizing (annualised, sqrt 365)
+  cov_window_days: 90              # covariance for vol targeting and the risk-parity blend
+  target_vol: 0.20                 # annualised portfolio volatility target
+  rebalance: weekly                # weekly | biweekly; Monday 00:00 UTC closes
+  funding_overlay: false           # S3: tested separately as an on/off variant
+  funding_window_days: 7
+  funding_lookback_days: 365
+  funding_quantile: 0.9
+  funding_min_history_days: 180
+  funding_cut: 0.5
+
+grid:                              # full factorial (3 x 3 x 2 x 2 = 36) for PBO and DSR
+  s1_lookbacks: [[10, 30, 60], [20, 60, 120], [40, 120, 240]]
+  s2_window: [14, 28, 56]
+  rebalance: [weekly, biweekly]
+  target_vol: [0.15, 0.20]
+
+constraints:
+  max_weight_per_coin: 0.25
+  max_gross: 1.0
+  rebalance_buffer: 0.02           # skip |target - current| < 2% of equity (exits to 0 always trade)
+  min_order_usdt: 5.0
+  breaker_drawdown: 0.25           # to cash at the next open until the next scheduled rebalance
+  initial_equity_usdt: 10000.0
+
+costs:
+  fee_rate: 0.001
+  base_slippage: 0.0005
+  impact_coefficient: 0.001        # slippage = base + coef * sqrt(order / ADV30), capped
+  max_slippage: 0.005
+  stress_multiplier: 2.0
+
+splits:                            # bar close times, windows are (start, end]
+  development: ["2018-01-01T00:00:00Z", "2023-01-01T00:00:00Z"]
+  validation: ["2023-01-01T00:00:00Z", "2024-12-14T00:00:00Z"]
+  pseudo_oos: ["2024-12-14T00:00:00Z", "2026-10-15T00:00:00Z"]
+
+gates:                             # U2, baseline P, validation window, base costs
+  min_dsr: 0.95
+  min_trials: 12
+  max_pbo: 0.20
+  pbo_blocks: 16
+  max_bootstrap_prob_sharpe_not_better: 0.10
+  bootstrap_samples: 5000
+  bootstrap_seed: 20261020
+  max_dd_ratio_to_equal_weight: 0.60
+  max_drawdown: 0.35
+  max_cost_share_of_gross: 0.20
+  min_random_percentile: 90.0
+  random_portfolios: 1000
+  random_seed_offset: 0
+  regime_month_threshold: 0.05     # equal-weight U2 month > +5% bull, < -5% bear
+  max_bull_shortfall: 0.10         # mean bull-month return >= equal weight - 10 pp
+  max_survivorship_sharpe_gap: 0.5 # Sharpe(U3) - Sharpe(U2)
+  min_rebalances: 52
+
+benchmarks:
+  cash_rate: 0.04

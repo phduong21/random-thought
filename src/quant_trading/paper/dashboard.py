@@ -11,6 +11,7 @@ virtual account follows the suggestions by itself.
 from __future__ import annotations
 
 import contextlib
+import gzip
 import json
 import logging
 import os
@@ -25,6 +26,7 @@ import pandas as pd
 
 from quant_trading.data.schema import timeframe_delta
 from quant_trading.logging_utils import get_logger, log_event
+from quant_trading.paper.mobile import app_state, assets
 from quant_trading.paper.report import LABEL
 from quant_trading.paper.simulator import account_id
 from quant_trading.paper.store import iso, now_iso
@@ -615,6 +617,8 @@ def build_state(trader: Any) -> dict[str, Any]:
                 "journal": journal,
             }
         )
+    for port in getattr(trader, "portfolios", []):
+        accounts.append(portfolio_state(trader, port, now))
     return {
         "label": LABEL,
         "generated_at_utc": now.isoformat(),
@@ -622,6 +626,167 @@ def build_state(trader: Any) -> dict[str, Any]:
         "last_cycle": last_cycle,
         "accounts": accounts,
         "alerts": db.alerts(20),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# portfolio accounts (PROGRESS D-12, P19.2)
+# --------------------------------------------------------------------------------------
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:+.1%}"
+
+
+def portfolio_reason(row: dict[str, Any]) -> str:
+    """Plain-language reason of one coin's target weight at a rebalance."""
+    parts = []
+    s1 = row.get("s1_score")
+    if s1 is not None:
+        parts.append(f"xu hướng: {round(s1 * 3)}/3 khung (20/60/120 ngày) đang tăng")
+    if row.get("s2_rank") is not None:
+        chosen = " → được chọn" if row.get("s2_selected") else ""
+        mom = _pct(row.get("s2_momentum"))
+        parts.append(f"động lượng 28 ngày hạng {int(row['s2_rank'])} ({mom}){chosen}")
+    if row.get("sigma") is not None:
+        parts.append(f"biến động {row['sigma']:.0%}/năm")
+    if row.get("funding_hot"):
+        parts.append("funding quá cao → tỷ trọng × 0,5")
+    if not row.get("in_universe"):
+        parts.append("không còn trong top 10 thanh khoản → bán")
+    return "; ".join(parts) or "không có tín hiệu"
+
+
+def next_rebalance(now: pd.Timestamp, rebalance: str) -> str:
+    from quant_trading.data.universe_pit import rebalance_dates
+
+    days = pd.date_range(now.floor("D") + pd.Timedelta(days=1), periods=21, freq="D", tz="UTC")
+    return rebalance_dates(days, rebalance)[0].isoformat()
+
+
+def portfolio_state(trader: Any, port: Any, now: pd.Timestamp) -> dict[str, Any]:
+    db, acct = trader.db, port.account
+    initial = port.cfg.constraints.initial_equity_usdt
+    eq = db.query("SELECT * FROM equity WHERE account=? ORDER BY close_time_utc", (acct,))
+    latest = eq[-1] if eq else None
+    equity = latest["equity"] if latest else initial
+    peak = max([initial, *(e["equity"] for e in eq)])
+    rep = None
+    with contextlib.suppress(Exception):  # the page still shows the stored records
+        rep = port.replay()
+    ew = rep.benchmark_equal_weight if rep is not None else pd.Series(dtype=float)
+    btc = None
+    if rep is not None and "BTC/USDT" in rep.matrices.symbols:
+        c = rep.matrices.close["BTC/USDT"]
+        base = c[c.index <= port.start].dropna()
+        btc = (c / base.iloc[-1]) if len(base) else None
+    curve = [
+        {
+            "t": port.start.isoformat(),
+            "equity": initial,
+            "benchmark": initial,
+            "btc": initial if btc is not None else None,
+        }
+    ]
+    for e in eq:
+        t = pd.Timestamp(e["close_time_utc"])
+        curve.append(
+            {
+                "t": e["close_time_utc"],
+                "equity": e["equity"],
+                "benchmark": float(ew[t]) if t in ew.index else None,
+                "btc": float(initial * btc[t]) if btc is not None and t in btc.index else None,
+            }
+        )
+    rets = pd.Series([e["equity"] for e in eq]).pct_change().dropna().iloc[-60:]
+    realized_vol = float(rets.std(ddof=1) * (365**0.5)) if len(rets) >= 20 else None
+    rebal = db.query(
+        "SELECT * FROM portfolio_rebalances WHERE account=? "
+        "ORDER BY rebalance_close_utc DESC LIMIT 1",
+        (acct,),
+    )
+    last = None
+    if rebal:
+        rows = json.loads(rebal[0]["record_json"])
+        decided = pd.Timestamp(rebal[0]["rebalance_close_utc"])
+        filled = latest is not None and pd.Timestamp(latest["close_time_utc"]) > decided
+        last = {
+            "t": decided.isoformat(),
+            "filled": filled,
+            "rows": sorted(
+                [
+                    {
+                        "symbol": r["symbol"],
+                        "target": r["target_weight"],
+                        "before": r["weight_before"],
+                        "trade": r["trade"],
+                        "reason": portfolio_reason(r),
+                    }
+                    for r in rows
+                ],
+                key=lambda r: (-r["target"], -r["before"], r["symbol"]),
+            ),
+        }
+    holdings = []
+    if rep is not None:
+        pf = rep.result.portfolio
+        tot = pf.equity()
+        for s, p in sorted(pf.positions.items()):
+            v = p.quantity * pf.mark_of(s)
+            holdings.append(
+                {
+                    "symbol": s,
+                    "quantity": p.quantity,
+                    "mark": pf.mark_of(s),
+                    "value": v,
+                    "weight": v / tot if tot else None,
+                    "unrealized": v - p.buy_notional - p.entry_fee,
+                }
+            )
+        holdings.sort(key=lambda h: -h["value"])
+    orders = [
+        json.loads(o["record_json"])
+        for o in db.query(
+            "SELECT record_json FROM portfolio_orders WHERE account=? "
+            "ORDER BY time_utc DESC, symbol LIMIT 60",
+            (acct,),
+        )
+    ]
+    last_close = pd.Timestamp(latest["close_time_utc"]) if latest else None
+    return {
+        "kind": "portfolio",
+        "account": acct,
+        "label": port.pp.label or "Danh mục",
+        "role": port.pp.role,
+        "strategy": f"{port.cfg.name} {port.cfg.version}",
+        "timeframe": "1d",
+        "universe": port.pp.universe,
+        "funding_overlay": port.pp.funding_overlay,
+        "evidence_note": port.pp.evidence_note,
+        "paper_start_utc": port.start.isoformat(),
+        "next_close_utc": (last_close + pd.Timedelta(days=1)).isoformat() if last_close else None,
+        "next_rebalance_utc": next_rebalance(now, port.signals.rebalance),
+        "initial_equity": initial,
+        "equity": equity,
+        "cash": latest["cash"] if latest else initial,
+        "gross_exposure": latest["gross_exposure"] if latest else 0.0,
+        "entries_paused": bool(latest["entries_paused"]) if latest else False,
+        "return_pct": equity / initial - 1,
+        "drawdown_pct": equity / peak - 1,
+        "benchmark_return_pct": (
+            curve[-1]["benchmark"] / initial - 1 if curve[-1]["benchmark"] else None
+        ),
+        "btc_return_pct": curve[-1]["btc"] / initial - 1 if curve[-1]["btc"] else None,
+        "realized_vol": realized_vol,
+        "target_vol": port.signals.target_vol,
+        "closed_bars": len(eq),
+        "curve": curve,
+        "holdings": holdings,
+        "last_rebalance": last,
+        "orders": orders,
+        "symbols_state": [],
+        "closed_trades": len(orders),
+        "data_rejected": rep.data_rejected if rep is not None else [],
     }
 
 
@@ -662,6 +827,10 @@ def _next_expected_close(trader: Any) -> datetime | None:
         df = trader.store.read(trader.data_cfg.exchange, symbol, tf)
         if not df.empty:
             lasts.append(df["close_time_utc"].max() + timeframe_delta(tf))
+    for port in getattr(trader, "portfolios", []):
+        last = port.store.last_open(port.pp.symbols[0])
+        if last is not None:
+            lasts.append(last + pd.Timedelta(days=2))  # close of the next daily candle
     return min(lasts).to_pydatetime() if lasts else None
 
 
@@ -695,24 +864,35 @@ def make_handler(
     state_ttl_seconds: float = STATE_TTL_SECONDS,
     monitor: LoopMonitor | None = None,
 ) -> type[BaseHTTPRequestHandler]:
-    """Read-only handler. ``/api/state`` is cached briefly so a public page that is polled (or
-    hammered) does not rebuild the state on every request; errors are logged, not echoed."""
+    """Read-only handler. ``/api/state`` (and its phone version ``/app.json``) is cached
+    briefly so a public page that is polled (or hammered) does not rebuild the state on every
+    request; errors are logged, not echoed."""
     html = HTML_PATH.read_bytes()
+    static = assets()
     lock = threading.Lock()
-    cache: dict[str, Any] = {"at": None, "body": None}
+    cache: dict[str, Any] = {"at": None, "body": None, "app": None}
 
-    def state_body() -> bytes:
+    def state_body(kind: str = "body") -> bytes:
         with lock:
             now = time.monotonic()
             if cache["body"] is None or now - cache["at"] >= state_ttl_seconds:
-                cache["body"] = json.dumps(build_state(trader), default=str).encode()
+                state = build_state(trader)
+                cache["app"] = json.dumps(app_state(state), default=str).encode()
+                cache["body"] = json.dumps(state, default=str).encode()
                 cache["at"] = now
-            return cache["body"]
+            return cache[kind]
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
+            zipped = len(body) > 1024 and "gzip" in self.headers.get("Accept-Encoding", "")
+            if zipped and not ctype.startswith("image/"):
+                body = gzip.compress(body, 5)
+            else:
+                zipped = False
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            if zipped:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -728,9 +908,12 @@ def make_handler(
                     self._send(200, b"ok", "text/plain")
                 else:
                     self._send(503, f"unhealthy: {reason}".encode(), "text/plain")
-            elif path == "/api/state":
+            elif path in static:
+                self._send(200, *static[path])
+            elif path in ("/api/state", "/app.json"):
                 try:
-                    self._send(200, state_body(), "application/json")
+                    kind = "app" if path == "/app.json" else "body"
+                    self._send(200, state_body(kind), "application/json")
                 except Exception as exc:
                     log_event(log, logging.ERROR, "state build failed", error=repr(exc))
                     self._send(500, b'{"error": "state unavailable"}', "application/json")

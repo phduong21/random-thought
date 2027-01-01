@@ -34,6 +34,18 @@ def _rank_universe(args: argparse.Namespace) -> int:
     return run_rank_universe(args.config, args.configs, freeze=args.freeze)
 
 
+def _sync_panel(args: argparse.Namespace) -> int:
+    from quant_trading.data.commands import run_sync_panel
+
+    return run_sync_panel(args.configs)
+
+
+def _sync_funding(args: argparse.Namespace) -> int:
+    from quant_trading.data.commands import run_sync_funding
+
+    return run_sync_funding(args.configs)
+
+
 def _backtest(args: argparse.Namespace) -> int:
     from quant_trading.backtest.commands import run_backtest
 
@@ -173,6 +185,57 @@ def _pullback(args: argparse.Namespace) -> int:
     return 0
 
 
+def _portfolio(args: argparse.Namespace) -> int:
+    import json
+
+    from quant_trading.evaluation import portfolio_eval as pe
+
+    r = pe.PortfolioResearch(args.configs)
+    cmd = args.portfolio_command
+    if cmd == "freeze":
+        print(f"frozen {pe.PROTOCOL_KIND} {pe.protocol_name(r)} {pe.freeze_protocol(r)}")
+        return 0
+    if cmd == "develop":
+        out = pe.run_development(r)
+    elif cmd == "validate":
+        out = pe.run_validation(r, workers=args.workers)
+    else:
+        out = pe.run_pseudo_oos(r)
+    rows = out.get("rows") or out.get("table") or []
+    print(
+        f"{'run':<22}{'U':<4}{'return':>9}{'CAGR':>8}{'vol':>7}{'Sharpe':>8}{'maxDD':>8}"
+        f"{'expo':>6}{'turn/y':>8}{'cost%':>7}"
+    )
+    for x in rows:
+
+        def f(k, fmt, x=x):
+            v = x.get(k)
+            width = int(fmt.split(".")[0])
+            return format(v, fmt) if isinstance(v, (int, float)) else "-".rjust(width)
+
+        print(
+            f"{x['run']:<22}{x.get('universe', ''):<4}{f('net_return', '9.1%')}{f('cagr', '8.1%')}"
+            f"{f('vol', '7.1%')}{f('sharpe', '8.2f')}{f('max_dd', '8.1%')}"
+            f"{f('avg_exposure', '6.0%')}{f('turnover_per_year', '8.1f')}"
+            f"{f('cost_share', '7.1%')}"
+        )
+    if cmd == "validate":
+        for k, res in out["results"].items():
+            print(f"{k}: {res['label']}")
+            for part in ("passed", "failed", "insufficient"):
+                print(f"  {part}: " + ("; ".join(res[part]) or "none"))
+        print(f"S3 enabled: {out['s3_enabled']} (bootstrap {out['s3_vs_p_bootstrap']})")
+    if cmd == "pseudo-oos":
+        print(json.dumps(out["survivorship_u3"], indent=1))
+    print(
+        "report="
+        + str(
+            r.reports / {"develop": "development", "validate": "validation"}.get(cmd, "pseudo_oos")
+        )
+    )
+    return 0
+
+
 def _freeze(args: argparse.Namespace) -> int:
     from quant_trading.backtest.runner import Research
     from quant_trading.evaluation.protocol import freeze_protocol
@@ -252,6 +315,26 @@ def _dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export_app(args: argparse.Namespace) -> int:
+    from quant_trading.paper.dashboard import build_state
+    from quant_trading.paper.mobile import export_site
+    from quant_trading.paper.simulator import PaperTrader
+
+    trader = PaperTrader(args.configs, args.config)
+    print("PAPER / SIMULATED mode: no exchange orders are ever submitted.")
+    res = trader.cycle()
+    for a in res.accounts:
+        print(f"{a.account}: {a.status} new={a.new_records} {a.error or ''}")
+    for f in res.fetch_failures:
+        print(f"fetch failed: {f}")
+    if not any(a.status == "OK" for a in res.accounts):
+        print("no account could run; keeping the published app as it is")
+        return 1
+    export_site(build_state(trader), Path(args.out))
+    print(f"cycle status={res.status}; app written to {args.out}")
+    return 0
+
+
 def _signals(args: argparse.Namespace) -> int:
     from quant_trading.config import PaperConfig, load_config
     from quant_trading.paper.report import format_signals, latest_signals
@@ -295,6 +378,16 @@ def build_parser() -> argparse.ArgumentParser:
     rank.add_argument("--configs", default="configs")
     rank.add_argument("--freeze", action="store_true", help="record the selection (single-use)")
     rank.set_defaults(handler=_rank_universe)
+    sp = data_sub.add_parser(
+        "sync-panel", help="daily candles + quote volume of the frozen coin pool (PROGRESS D-12)"
+    )
+    sp.add_argument("--configs", default="configs")
+    sp.set_defaults(handler=_sync_panel)
+    sf = data_sub.add_parser(
+        "sync-funding", help="perpetual funding history for the portfolio overlay (D-12)"
+    )
+    sf.add_argument("--configs", default="configs")
+    sf.set_defaults(handler=_sync_funding)
 
     bt = sub.add_parser("backtest", help="run a reproducible strategy backtest")
     bt.add_argument("--strategy", required=True, help="strategy config file")
@@ -372,6 +465,19 @@ def build_parser() -> argparse.ArgumentParser:
         x.set_defaults(handler=_pullback)
     ph.add_argument("--workers", type=int, help="processes for random-entry simulations")
 
+    pt = sub.add_parser("portfolio", help="systematic daily portfolio (PROGRESS D-12)")
+    pt_sub = pt.add_subparsers(dest="portfolio_command", required=True, metavar="ACTION")
+    for name, text in (
+        ("develop", "development runs U1/U2/U3 + benchmarks (in-sample)"),
+        ("freeze", "freeze the portfolio protocol before validation (once)"),
+        ("validate", "single validation with the predeclared gates"),
+        ("pseudo-oos", "report the already-seen 2024-12 -> 2026-10 period"),
+    ):
+        x = pt_sub.add_parser(name, help=text)
+        x.add_argument("--configs", default="configs")
+        x.add_argument("--workers", type=int)
+        x.set_defaults(handler=_portfolio)
+
     fr = sub.add_parser(
         "freeze-protocol", help="record the robustness/evaluation protocol before validation"
     )
@@ -414,6 +520,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dash.add_argument("--no-loop", action="store_true", help="only serve the page")
     dash.set_defaults(handler=_dashboard)
+
+    exp = sub.add_parser(
+        "export-app", help="run one PAPER cycle and write the phone app as a static site"
+    )
+    exp.add_argument("--config", default="configs/paper.yaml")
+    exp.add_argument("--configs", default="configs")
+    exp.add_argument("--out", default="site")
+    exp.set_defaults(handler=_export_app)
 
     sig = sub.add_parser("signals", help="print persisted paper decisions")
     sig.add_argument("--latest", action="store_true", default=True)

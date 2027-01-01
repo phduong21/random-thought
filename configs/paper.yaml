@@ -78,3 +78,15 @@ strategies:
     role: observation
     label: "Quan sát: LINK"
     evidence_note: "CHỈ QUAN SÁT. Coin này CHƯA TỪNG được kiểm định với chiến lược này, nên không có bằng chứng nào. Gợi ý không đáng tin, chỉ để xem thêm lệnh ảo."
+# Systematic daily portfolio (PROGRESS D-12). REJECTED at validation: observation only.
+portfolios:
+  - config_path: configs/portfolio.yaml
+    universe: U2
+    funding_overlay: false        # S3 was not enabled (D-12 gate)
+    role: observation
+    label: "Danh mục top 10 (quan sát)"
+    paper_start_utc: "2026-10-20T00:00:00Z"
+    evidence_note: "CHỈ QUAN SÁT. Danh mục này bị loại (REJECTED) ở validation 2023-01 → 2024-12: Sharpe 1,65 so với 1,49 của giỏ đều, DD −19% so với −45%, nhưng trượt PBO (0,32 > 0,20), bootstrap (P = 0,28 > 0,10) và kém giỏ đều ở tháng tăng. Giai đoạn 2024-12 → 2026-10 (đã biết): −5,4%, DD −27% (giỏ đều −49%, BTC −20%, tiền mặt 4% +7,5%). Không phải bằng chứng có lãi."
+    # coin pool frozen with PORTFOLIO_PROTOCOL 858d6cd6: every coin in U3 at a weekly
+    # rebalance of 2024-12-14 -> 2026-10-15
+    symbols: ["1000SATS/USDT", "AAVE/USDT", "ACE/USDT", "ACH/USDT", "ADA/USDT", "ALGO/USDT", "ALLO/USDT", "ALPINE/USDT", "APT/USDT", "ARB/USDT", "ASTER/USDT", "AUCTION/USDT", "AVAX/USDT", "AVNT/USDT", "AXS/USDT", "BABY/USDT", "BANANAS31/USDT", "BANK/USDT", "BARD/USDT", "BCH/USDT", "BERA/USDT", "BIO/USDT", "BMT/USDT", "BNB/USDT", "BONK/USDT", "BROCCOLI714/USDT", "BTC/USDT", "CAKE/USDT", "CELO/USDT", "CFX/USDT", "CRV/USDT", "DASH/USDT", "DEXE/USDT", "DOGE/USDT", "DOT/USDT", "DUSK/USDT", "EIGEN/USDT", "ENA/USDT", "ENJ/USDT", "ERA/USDT", "ETH/USDT", "ETHFI/USDT", "EUL/USDT", "FET/USDT", "FIL/USDT", "FLOKI/USDT", "FORM/USDT", "GALA/USDT", "GIGGLE/USDT", "HBAR/USDT", "HEMI/USDT", "HOME/USDT", "HYPER/USDT", "ICP/USDT", "INJ/USDT", "JUP/USDT", "KITE/USDT", "LDO/USDT", "LINK/USDT", "LPT/USDT", "LSK/USDT", "LTC/USDT", "LUNC/USDT", "MASK/USDT", "MIRA/USDT", "MMT/USDT", "NEAR/USDT", "NEIRO/USDT", "NMR/USDT", "NOM/USDT", "ONDO/USDT", "OP/USDT", "ORDI/USDT", "PENDLE/USDT", "PENGU/USDT", "PEOPLE/USDT", "PEPE/USDT", "PHA/USDT", "PIXEL/USDT", "PLUME/USDT", "PNUT/USDT", "PROM/USDT", "PUMP/USDT", "PYTH/USDT", "QNT/USDT", "RARE/USDT", "RAY/USDT", "RENDER/USDT", "RUNE/USDT", "SAGA/USDT", "SAHARA/USDT", "SAND/USDT", "SEI/USDT", "SENT/USDT", "SHIB/USDT", "SOL/USDT", "SPK/USDT", "STO/USDT", "STRK/USDT", "SUI/USDT", "SYN/USDT", "TAO/USDT", "TLM/USDT", "TNSR/USDT", "TRB/USDT", "TRUMP/USDT", "TRX/USDT", "TURBO/USDT", "TUT/USDT", "UNI/USDT", "VANA/USDT", "VIRTUAL/USDT", "WIF/USDT", "WLD/USDT", "WLFI/USDT", "XLM/USDT", "XPL/USDT", "XRP/USDT", "ZAMA/USDT", "ZBT/USDT", "ZEC/USDT", "ZEN/USDT", "ZK/USDT", "ZRO/USDT", "币安人生/USDT"]

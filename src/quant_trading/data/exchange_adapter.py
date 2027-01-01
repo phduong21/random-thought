@@ -7,6 +7,7 @@ Adapters translate library errors into ``TransientDataError`` (retryable) or ``D
 
 from __future__ import annotations
 
+import os
 import random
 import time
 from collections.abc import Callable
@@ -114,6 +115,16 @@ def fetch_range(
     return out
 
 
+def use_public_host(exchange) -> None:
+    """Point a ccxt Binance client at ``$BINANCE_PUBLIC_API`` (market-data mirror) if it is set.
+
+    The mirror serves the same public spot endpoints but not futures, so only spot markets load."""
+    host = os.environ.get("BINANCE_PUBLIC_API")
+    if host and exchange.id == "binance":
+        exchange.urls["api"]["public"] = host.rstrip("/")
+        exchange.options["fetchMarkets"] = {"types": ["spot"]}
+
+
 class CcxtAdapter:
     """Public (unauthenticated) OHLCV via ccxt. Refuses to hold any credentials."""
 
@@ -123,6 +134,7 @@ class CcxtAdapter:
         self._ccxt = ccxt
         klass = getattr(ccxt, exchange_id)
         self._ex = klass({"enableRateLimit": True, "timeout": timeout_ms})
+        use_public_host(self._ex)
         if self._ex.apiKey or self._ex.secret:
             raise DataFetchError("market-data adapter must not be configured with credentials")
         self.exchange_id = exchange_id

@@ -131,10 +131,11 @@ function renderStatus() {
   $("#updated").textContent = "Cập nhật trang lúc " + new Date().toLocaleTimeString("vi-VN");
 }
 
-function chart(curve) {
+function chart(curve, labels) {
   if (curve.length < 2) return `<div class="small">Biểu đồ sẽ xuất hiện khi có thêm nến đã đóng.</div>`;
+  const L = labels || {equity: "Tài khoản ảo (theo thuật toán)", benchmark: "Nếu chỉ mua và giữ coin"};
   const W = 900, H = 200, P = {l: 56, r: 10, t: 10, b: 22};
-  const ys = curve.flatMap((p) => [p.equity, p.benchmark]).filter((v) => v != null);
+  const ys = curve.flatMap((p) => [p.equity, p.benchmark, p.btc]).filter((v) => v != null);
   let lo = Math.min(...ys), hi = Math.max(...ys);
   if (hi - lo < 1) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
@@ -144,9 +145,11 @@ function chart(curve) {
   const line = (key) => curve.filter((p) => p[key] != null).map((p) => `${x(p.t).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
   const ticks = [lo + pad, (lo + hi) / 2, hi - pad].map((v) =>
     `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v).toLocaleString("en-US")}</text>`).join("");
-  return `<div class="legend"><span><i style="background:var(--accent)"></i>Tài khoản ảo (theo thuật toán)</span><span><i style="background:var(--bench)"></i>Nếu chỉ mua và giữ coin</span></div>
-    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Đường vốn ảo so với mua và giữ">${ticks}
+  const btc = L.btc && curve.some((p) => p.btc != null);
+  return `<div class="legend"><span><i style="background:var(--accent)"></i>${esc(L.equity)}</span><span><i style="background:var(--bench)"></i>${esc(L.benchmark)}</span>${btc ? `<span><i style="background:var(--warn)"></i>${esc(L.btc)}</span>` : ""}</div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Đường vốn ảo so với benchmark">${ticks}
     <polyline fill="none" stroke="var(--bench)" stroke-width="1.5" stroke-dasharray="4 3" points="${line("benchmark")}"/>
+    ${btc ? `<polyline fill="none" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="2 3" points="${line("btc")}"/>` : ""}
     <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${line("equity")}"/>
     <text x="${P.l}" y="${H - 4}">${dt(curve[0].t)}</text><text x="${W - P.r}" y="${H - 4}" text-anchor="end">${dt(curve[curve.length - 1].t)}</text></svg>`;
 }
@@ -199,6 +202,47 @@ function account(a) {
       : `<div class="small">Chưa có quyết định đáng chú ý. Bật ô trên để xem từng nến.</div>`}`;
 }
 
+const wpct = (x) => x == null ? "n/a" : (x * 100).toFixed(1) + "%";
+const coin = (s) => esc(String(s).split("/")[0]);
+
+function portfolioView(a) {
+  const r = a.last_rebalance;
+  const changes = r ? r.rows.filter((x) => x.trade) : [];
+  const plan = !r ? `<div class="small">Chưa có lần cân lại nào. Lần đầu: ${dt(a.next_rebalance_utc)} (thứ Hai 07:00 giờ VN).</div>`
+    : r.filled ? `<div class="small">Các lệnh của lần cân lại ${dt(r.t)} đã khớp (ảo) ở giá mở ngay sau đó. Lần cân lại kế tiếp: <b>${dt(a.next_rebalance_utc)}</b>.</div>`
+    : `<div class="card BUY"><div class="headline">Lệnh cần làm ở giá mở ngay sau ${dt(r.t)}</div>
+        <ul>${changes.length ? changes.map((x) => `<li>${x.target > x.before ? "Mua thêm" : x.target === 0 ? "Bán hết" : "Bán bớt"} ${coin(x.symbol)}: ${wpct(x.before)} → <b>${wpct(x.target)}</b> vốn</li>`).join("") : "<li>Không có thay đổi nào vượt vùng đệm 2%.</li>"}</ul></div>`;
+  const rows = r ? `<div class="scroll"><table><tr><th>Coin</th><th>Tỷ trọng trước</th><th>Mục tiêu</th><th>Giao dịch</th><th>Lý do</th></tr>
+      ${r.rows.map((x) => `<tr><td>${coin(x.symbol)}</td><td>${wpct(x.before)}</td><td><b>${wpct(x.target)}</b></td><td>${x.trade ? (x.target > x.before ? "mua" : "bán") : "giữ"}</td><td>${esc(x.reason)}</td></tr>`).join("")}</table></div>` : "";
+  const hold = a.holdings.length ? `<div class="scroll"><table><tr><th>Coin</th><th>Khối lượng</th><th>Giá</th><th>Giá trị</th><th>Tỷ trọng</th><th>Lãi/lỗ chưa chốt</th></tr>
+      ${a.holdings.map((h) => `<tr><td>${coin(h.symbol)}</td><td>${h.quantity.toPrecision(6)}</td><td>${price(h.mark)}</td><td>${money(h.value)}</td><td>${wpct(h.weight)}</td><td class="${cls(h.unrealized)}">${money(h.unrealized)}</td></tr>`).join("")}</table></div>`
+    : `<div class="small">Đang giữ toàn bộ tiền mặt.</div>`;
+  const orders = a.orders.length ? `<div class="scroll"><table><tr><th>Thời gian</th><th>Coin</th><th>Lệnh</th><th>Giá khớp</th><th>Giá trị</th><th>Phí + trượt giá</th><th>Lý do</th></tr>
+      ${a.orders.map((o) => `<tr><td>${dt(o.time_utc)}</td><td>${coin(o.symbol)}</td><td>${o.side === "BUY" ? "Mua" : "Bán"}</td><td>${price(o.fill_price)}</td><td>${money(o.notional)}</td><td>${money(o.fee + o.slippage)}</td><td>${o.reason === "DRAWDOWN_BREAKER" ? "bộ ngắt sụt giảm 25%" : "cân lại hằng tuần"}</td></tr>`).join("")}</table></div>`
+    : `<div class="small">Chưa có lệnh ảo nào.</div>`;
+  return `<h2>Danh mục · ${esc(a.label)}${roleTag(a)}</h2>
+    ${a.evidence_note ? `<div class="banner" style="margin-top:0"><b>Mức độ tin cậy:</b> ${esc(a.evidence_note)}</div>` : ""}
+    <div class="small" style="margin-bottom:8px">Mỗi thứ Hai 00:00 UTC thuật toán tính lại tỷ trọng cho top 10 coin thanh khoản nhất (xu hướng 20/60/120 ngày + động lượng 28 ngày, chia theo rủi ro, nhắm biến động ${wpct(a.target_vol)}/năm, tối đa 25% mỗi coin); lệnh khớp ở giá mở ngay sau đó.</div>
+    ${plan}
+    <h2>Tài khoản ảo</h2>
+    <div class="metrics">
+      <div class="metric"><div class="k">Vốn ảo</div><div class="v">${money(a.equity)}</div></div>
+      <div class="metric"><div class="k">Lãi/lỗ từ đầu</div><div class="v ${cls(a.return_pct)}">${pct(a.return_pct)}</div></div>
+      <div class="metric"><div class="k">Sụt giảm từ đỉnh</div><div class="v">${pct(a.drawdown_pct)}</div></div>
+      <div class="metric"><div class="k">Giỏ đều top 10</div><div class="v ${cls(a.benchmark_return_pct)}">${pct(a.benchmark_return_pct)}</div></div>
+      <div class="metric"><div class="k">Chỉ giữ BTC</div><div class="v ${cls(a.btc_return_pct)}">${pct(a.btc_return_pct)}</div></div>
+      <div class="metric"><div class="k">Biến động thực / mục tiêu</div><div class="v">${a.realized_vol == null ? "n/a" : wpct(a.realized_vol)} / ${wpct(a.target_vol)}</div></div>
+      <div class="metric"><div class="k">Tiền mặt</div><div class="v">${money(a.cash)}</div></div>
+      <div class="metric"><div class="k">Đang đầu tư</div><div class="v">${money(a.gross_exposure)}</div></div>
+    </div>
+    ${a.entries_paused ? `<div class="err" style="margin-top:10px">Bộ ngắt sụt giảm 25% đang bật: danh mục về tiền mặt đến lần cân lại kế tiếp.</div>` : ""}
+    <div class="small" style="margin:8px 0">Bắt đầu paper lúc ${dt(a.paper_start_utc)} · ${a.closed_bars} ngày đã chạy · vốn ban đầu ${money(a.initial_equity)} USDT · ${esc(a.strategy)} · lần cân lại kế tiếp ${dt(a.next_rebalance_utc)}</div>
+    <div class="card">${chart(a.curve, {equity: "Danh mục ảo", benchmark: "Giỏ đều top 10 (cân lại hằng tuần)", btc: "Chỉ giữ BTC"})}</div>
+    <h2>Đang nắm giữ</h2>${hold}
+    <h2>Lần cân lại gần nhất ${r ? "· " + dt(r.t) : ""}</h2>${rows || `<div class="small">Chưa có.</div>`}
+    <h2>Lệnh ảo đã khớp</h2>${orders}`;
+}
+
 function render() {
   if (!state) return;
   renderStatus();
@@ -212,16 +256,16 @@ function render() {
     top = `<h2>Tổng quan các tài khoản ảo</h2>
       <div class="small" style="margin-bottom:6px">Mỗi dòng là một tài khoản ảo riêng, ${money(accts[0].initial_equity)} USDT mỗi tài khoản. Bấm vào một dòng để xem chi tiết.
         Chỉ tài khoản <b>ứng viên</b> đã qua quy trình kiểm định; các tài khoản <b>quan sát</b> dùng cùng luật trên coin đã bị loại hoặc chưa kiểm định, chỉ để có thêm lệnh ảo mà xem, không phải bằng chứng.</div>
-      <div class="scroll"><table><tr><th>Tài khoản</th><th>Khung</th><th>Gợi ý hiện tại</th><th>Vốn ảo</th><th>Lãi/lỗ</th><th>Mua và giữ</th><th>Lệnh đã đóng</th></tr>
+      <div class="scroll"><table><tr><th>Tài khoản</th><th>Khung</th><th>Gợi ý hiện tại</th><th>Vốn ảo</th><th>Lãi/lỗ</th><th>Mua và giữ</th><th>Lệnh</th></tr>
       ${accts.map((a) => `<tr class="pick ${a === sel ? "on" : ""}" data-acct="${esc(a.account)}"><td>${esc(a.label)}${a.role === "observation" ? "" : roleTag(a)}</td>
         <td>${esc(a.timeframe)}</td>
-        <td class="badges">${a.symbols_state.map((x) => `<span class="badge k-${x.advice.kind}">${esc(x.symbol.split("/")[0])}: ${KIND_VI[x.advice.kind] || x.advice.kind}</span>`).join("")}</td>
+        <td class="badges">${a.kind === "portfolio" ? (a.holdings.length ? a.holdings.slice(0, 5).map((h) => `<span class="badge k-HOLD">${coin(h.symbol)} ${wpct(h.weight)}</span>`).join("") : `<span class="badge k-WAIT">Tiền mặt</span>`) : a.symbols_state.map((x) => `<span class="badge k-${x.advice.kind}">${esc(x.symbol.split("/")[0])}: ${KIND_VI[x.advice.kind] || x.advice.kind}</span>`).join("")}</td>
         <td>${money(a.equity)}</td><td class="${cls(a.return_pct)}">${pct(a.return_pct)}</td>
         <td class="${cls(a.benchmark_return_pct)}">${pct(a.benchmark_return_pct)}</td><td>${a.closed_trades}</td></tr>`).join("")}</table></div>
       <div class="tabs" role="group" aria-label="Chọn tài khoản">${accts.map((a) =>
         `<button data-acct="${esc(a.account)}" aria-pressed="${a === sel}">${esc(a.label)}</button>`).join("")}</div>`;
   }
-  $("#app").innerHTML = top + (sel ? account(sel) : "") + `<h2>Cảnh báo hệ thống</h2>${alerts}`;
+  $("#app").innerHTML = top + (sel ? (sel.kind === "portfolio" ? portfolioView(sel) : account(sel)) : "") + `<h2>Cảnh báo hệ thống</h2>${alerts}`;
   document.querySelectorAll("[data-acct]").forEach((el) => el.addEventListener("click", () => pick(el.dataset.acct)));
   const box = $("#routine");
   if (box) box.addEventListener("change", (e) => { showRoutine = e.target.checked; render(); });
