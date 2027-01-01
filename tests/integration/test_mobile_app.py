@@ -83,3 +83,30 @@ def test_app_state_only_removes_and_server_serves_the_app(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_only_a_failing_signal_account_raises_the_warning():
+    def cycle(**status):
+        return {
+            "generated_at_utc": "2027-01-01T00:00:00+00:00",
+            "accounts": [
+                {"account": "A", "role": "candidate", "curve": []},
+                {"account": "B", "role": "observation", "curve": []},
+            ],
+            "last_cycle": {
+                "finished_at_utc": "2027-01-01T00:00:00+00:00",
+                "status": "OK" if set(status.values()) == {"OK"} else "DEGRADED",
+                "detail": {
+                    "accounts": {k: {"status": v, "error": None} for k, v in status.items()}
+                },
+            },
+        }
+
+    def shown(**status):
+        c = app_state(cycle(**status))["last_cycle"]
+        return c["status"], c["problems"]
+
+    assert shown(A="OK", B="OK") == ("OK", {})
+    assert shown(A="OK", B="FAILED") == ("OK", {"B": "FAILED"})
+    assert shown(A="SKIPPED", B="OK") == ("DEGRADED", {"A": "SKIPPED"})
+    assert shown(B="FAILED")[0] == "DEGRADED"  # the signal account did not run at all

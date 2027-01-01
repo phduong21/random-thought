@@ -76,8 +76,25 @@ def app_state(state: dict[str, Any]) -> dict[str, Any]:
     cycle = state.get("last_cycle")
     return {
         "generated_at_utc": state["generated_at_utc"],
-        "last_cycle": cycle and {k: cycle[k] for k in ("finished_at_utc", "status")},
+        "last_cycle": cycle and _cycle(cycle, accounts),
         "accounts": accounts,
+    }
+
+
+def _cycle(cycle: dict[str, Any], accounts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Status of the accounts that give signals, and every account that failed, by name.
+
+    A failing observation account must not make the reader doubt the signals; a failing
+    candidate must. ``problems`` keeps the rest visible.
+    """
+    runs = (cycle.get("detail") or {}).get("accounts", {})
+    problems = {k: r.get("error") or r["status"] for k, r in runs.items() if r["status"] != "OK"}
+    signals = [a["account"] for a in accounts if a.get("role") == "candidate"]
+    fine = bool(signals) and all(runs.get(s, {}).get("status") == "OK" for s in signals)
+    return {
+        "finished_at_utc": cycle["finished_at_utc"],
+        "status": "OK" if fine else cycle["status"],
+        "problems": problems,
     }
 
 
