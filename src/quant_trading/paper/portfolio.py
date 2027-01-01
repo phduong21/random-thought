@@ -39,7 +39,7 @@ from quant_trading.data.universe_pit import (
     utc,
 )
 from quant_trading.logging_utils import get_logger, log_event
-from quant_trading.paper.store import DivergenceError, PaperStore, now_iso
+from quant_trading.paper.store import DivergenceError, PaperStore, difference, now_iso
 from quant_trading.strategies.portfolio import (
     PortfolioSignalModel,
     SignalInputs,
@@ -354,8 +354,9 @@ class PortfolioPaper:
 def _checked(c, table: str, where: str, key: tuple, rec: str, row: tuple) -> int:
     old = c.execute(f"SELECT record_json FROM {table} WHERE {where}", key).fetchone()
     if old is not None:
-        if json.loads(old[0]) != json.loads(rec):
-            raise DivergenceError(f"{table} {key} differs from the persisted record")
+        diff = difference(json.loads(old[0]), json.loads(rec))
+        if diff is not None:
+            raise DivergenceError(f"{table} {key} differs from the persisted record: {diff}")
         return 0
     marks = ",".join("?" * len(row))
     c.execute(f"INSERT INTO {table} VALUES ({marks})", row)

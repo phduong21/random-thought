@@ -9,6 +9,7 @@ different record for an existing key, that is a divergence and is raised as an a
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -70,6 +71,30 @@ class DivergenceError(RuntimeError):
     pass
 
 
+def difference(old: Any, new: Any, path: str = "") -> str | None:
+    """First place where two JSON records differ, or None.
+
+    The replay may run on another processor, whose last float digits can differ, so numbers
+    match within one part in a billion. Everything else must be identical.
+    """
+    if isinstance(old, dict) and isinstance(new, dict):
+        if old.keys() != new.keys():
+            return f"{path or 'record'} fields {sorted(old.keys() ^ new.keys())}"
+        pairs = [(old[k], new[k], f"{path}.{k}".lstrip(".")) for k in old]
+    elif isinstance(old, list) and isinstance(new, list):
+        if len(old) != len(new):
+            return f"{path or 'record'} length {len(old)} -> {len(new)}"
+        pairs = [(a, b, f"{path}[{i}]") for i, (a, b) in enumerate(zip(old, new, strict=True))]
+    else:
+        numbers = all(isinstance(x, int | float) and not isinstance(x, bool) for x in (old, new))
+        if numbers and isinstance(old + new, float):
+            same = math.isclose(old, new, rel_tol=1e-9, abs_tol=1e-10)
+        else:
+            same = type(old) is type(new) and old == new
+        return None if same else f"{path or 'record'} {old!r} -> {new!r}"
+    return next((d for p in pairs if (d := difference(*p)) is not None), None)
+
+
 class PaperStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -128,8 +153,9 @@ class PaperStore:
             f"SELECT record_json FROM {table} WHERE {key_col}=?", (key,)
         ).fetchone()
         if existing is not None:
-            if json.loads(existing[0]) != json.loads(cols["record_json"]):
-                raise DivergenceError(f"{table} {key} differs from the persisted record")
+            diff = difference(json.loads(existing[0]), json.loads(cols["record_json"]))
+            if diff is not None:
+                raise DivergenceError(f"{table} {key} differs from the persisted record: {diff}")
             return False
         names = ",".join([key_col, *cols])
         marks = ",".join("?" * (len(cols) + 1))
